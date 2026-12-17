@@ -3,7 +3,7 @@ on:
   push: {branches: [main]}
   schedule: [{cron: '17 4 * * *'}]
   workflow_dispatch:
-permissions: {contents: read, pages: write, id-token: write}
+permissions: {contents: read, actions: read, pages: write, id-token: write}
 concurrency: {group: pages}
 jobs:
   pubblica:
@@ -14,5 +14,14 @@ jobs:
       - run: python3 aggiorna.py
       - uses: actions/upload-pages-artifact@v3
         with: {path: app}
+      # L'elenco degli artifact a volte si aggiorna con qualche secondo di ritardo
+      - name: Aspetta che l'artifact sia visibile
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          for i in $(seq 30); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" -q .total_count)
+            echo "tentativo $i: $n"; [ "$n" -gt 0 ] && sleep 5 && exit 0; sleep 4
+          done
+          exit 1
       - id: d
         uses: actions/deploy-pages@v4
