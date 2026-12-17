@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icona.svg">
+<meta name="theme-color" content="#1b1a1f">
+<title>Trenta e dieci</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Extra+Condensed:wght@800&family=Saira:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1b1a1f;--panel:#f6f4f1;--line:#8b8680;--full:#d9d4cc;--empty:#c6c0b6}
+body[data-phase=prep]{--full:#ffd062;--empty:#f0b93a}
+body[data-phase=work]{--full:#ff7a59;--empty:#ea5a38}
+body[data-phase=fast]{--full:#ff7a59;--empty:#ea5a38}
+body[data-phase=steady]{--full:#a9dc86;--empty:#8ac665}
+body[data-phase=warm],body[data-phase=cool]{--full:#ffd062;--empty:#f0b93a}
+body[data-phase=recover],body[data-phase=rest]{--full:#8fd0ea;--empty:#63b2d3}
+body[data-phase=done]{--full:#a5dba8;--empty:#a5dba8}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 380px;color:var(--ink);background:var(--panel);font:400 16px/1.45 Saira,system-ui,sans-serif}
+.stage{position:relative;overflow:hidden;background:var(--empty);display:flex;flex-direction:column;justify-content:space-between;padding:28px 32px;min-height:100dvh}
+.level{position:absolute;inset:0;background:var(--full);transform-origin:bottom}
+.stage>:not(.level){position:relative}
+.top{display:flex;justify-content:space-between;gap:16px;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.count{font:800 min(62vh,38vw)/.8 "Saira Extra Condensed",Impact,sans-serif;font-variant-numeric:tabular-nums;text-align:center;margin:0}
+.count.long{font-size:min(44vh,19vw)}
+.next{text-align:center;font-size:20px;font-weight:600;margin:0;min-height:29px;font-variant-numeric:tabular-nums}
+.seg{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-bottom:16px}
+.seg label{flex:1;position:relative;text-align:center}
+.seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg span{display:block;padding:10px 4px;border-radius:7px;font-weight:600}
+.seg input:checked+span{background:var(--ink);color:#fff}
+.seg input:focus-visible+span{outline:3px solid #2457d6;outline-offset:2px}
+select{font:inherit;width:100%;height:46px;padding:0 8px;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit}
+.row.two{grid-template-columns:1fr 1fr}
+.tract{display:grid;grid-template-columns:1fr 1fr 46px;gap:8px;margin-bottom:8px}
+.tract select{margin:0}
+.tract button{min-height:46px;padding:0;border-width:1px;font-size:22px}
+.small{min-height:46px;font-size:16px;border-width:1px;width:100%;margin-bottom:12px}
+.buttons{display:flex;gap:12px;justify-content:center}
+button{font:600 18px/1 Saira,system-ui,sans-serif;min-height:52px;padding:0 26px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.main{background:var(--ink);color:#fff;min-width:170px}
+button:hover{box-shadow:0 0 0 2px var(--ink)}
+:focus-visible{outline:3px solid #2457d6;outline-offset:3px}
+aside{padding:28px 24px;display:flex;flex-direction:column;gap:28px}
+h2{font-size:18px;font-weight:600;margin:0 0 12px}
+label{display:block;font-size:15px}
+input[type=number],input[type=text]{font:inherit;width:100%;height:46px;padding:0 12px;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+fieldset:disabled{opacity:.5}
+.note{font-size:14px;color:#5b5650;margin:10px 0 0}
+#msg{color:#a32410}
+.link{display:flex;gap:8px;align-items:end}
+.link label{flex:1;min-width:0}
+.link button{min-height:46px;font-size:16px;padding:0 16px;border-width:1px}
+.video{margin:16px 0;aspect-ratio:16/9;background:#1b1a1f;border-radius:8px;overflow:hidden}
+.video{position:relative;isolation:isolate}
+.deck{position:absolute;inset:0}
+.video iframe{width:100%;height:100%;display:block;border:0}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}
+.check input{width:22px;height:22px;margin:0;accent-color:var(--ink);flex:none}
+input[type=range]{width:100%;accent-color:var(--ink);height:28px}
+@media(max-width:820px){
+ body{grid-template-columns:minmax(0,1fr)}
+ .stage{min-height:62dvh;padding:20px}
+ .count{font-size:min(44vh,62vw)}
+ .count.long{font-size:min(30vh,34vw)}
+ .next{font-size:18px}
+ .top{font-size:18px}
+ aside{padding:24px 20px}
+ /* in allenamento restano solo timer e video, tutto in una schermata */
+ body.active #setup,body.active #musicForm,body.active h2,body.active .extra{display:none}
+ body.active aside{padding:12px 20px;gap:0}
+ body.active .video{margin:0 0 8px}
+ body.active #msg{margin:0 0 8px}
+}
+</style>
+</head>
+<body data-phase="idle">
+<main class="stage">
+  <div class="level" id="level"></div>
+  <div class="top"><span id="phase" aria-live="polite">Pronto</span><span id="round"></span><span id="left"></span></div>
+  <p class="count" id="count">30</p>
+  <p class="next" id="next"></p>
+  <div class="buttons"><button class="main" id="go">Inizia</button><button id="stop" hidden>Termina</button></div>
+</main>
+<aside>
+  <fieldset id="setup">
+    <h2>Allenamento</h2>
+    <div class="seg" role="radiogroup" aria-label="Attività">
+      <label><input type="radio" name="activity" value="circuit" checked><span>Circuito</span></label>
+      <label><input type="radio" name="activity" value="run"><span>Corsa</span></label>
+    </div>
+    <div id="circuitBox" class="row">
+      <label>Minuti totali<input type="number" id="total" min="1" max="120" value="10"></label>
+      <label>Esercizio (s)<input type="number" id="work" min="5" max="600" value="30"></label>
+      <label>Pausa (s)<input type="number" id="rest" min="5" max="600" value="10"></label>
+    </div>
+    <div id="runBox" hidden>
+      <div class="seg" role="radiogroup" aria-label="Tipo di corsa">
+        <label><input type="radio" name="kind" value="steady" checked><span>A tempo</span></label>
+        <label><input type="radio" name="kind" value="reps"><span>Ripetute</span></label>
+        <label><input type="radio" name="kind" value="tracts"><span>Tratte</span></label>
+      </div>
+      <div data-kind="steady"><label>Durata della corsa (minuti)<input type="number" id="runMin" min="1" max="240" value="30"></label></div>
+      <div data-kind="reps" class="row two" hidden>
+        <label>Riscaldamento<select id="warm" class="dur" data-none data-v="600"></select></label>
+        <label>Ripetute<input type="number" id="reps" min="1" max="40" value="6"></label>
+        <label>Veloce<select id="fast" class="dur" data-v="60"></select></label>
+        <label>Recupero<select id="recover" class="dur" data-v="90"></select></label>
+        <label>Defaticamento<select id="cool" class="dur" data-none data-v="300"></select></label>
+      </div>
+      <div data-kind="tracts" hidden>
+        <div id="tracts"></div>
+        <button type="button" class="small" id="addTract">Aggiungi tratta</button>
+        <label>Ripeti la sequenza (volte)<input type="number" id="loops" min="1" max="40" value="1"></label>
+      </div>
+      <label style="margin-top:12px">Frasi motivazionali<select id="motiv"><option value="0">Mai</option><option value="1" selected>Ogni tanto</option><option value="2">Spesso</option></select></label>
+    </div>
+    <p class="note" id="plan"></p>
+  </fieldset>
+  <section>
+    <h2>Musica</h2>
+    <form class="link" id="musicForm">
+      <label>Link di YouTube Music<input type="text" id="url" placeholder="Brano, album o playlist" autocomplete="off"></label>
+      <button>Carica</button>
+    </form>
+    <p class="note" id="msg" role="status" hidden></p>
+    <p class="note extra" id="queue"></p>
+    <div class="video"><div class="deck"><div></div></div><div class="deck"><div></div></div></div>
+    <div class="extra"><label class="check"><input type="checkbox" id="mix" checked>Mixa le canzoni a ogni cambio</label>
+    <p class="note" id="mixNote" style="margin:0 0 12px" hidden>Con un brano solo non c'è niente da mixare: carica una playlist.</p></div>
+    <label>Volume musica<input type="range" id="vol" min="0" max="100" value="70"></label>
+    <p class="note">Il volume si abbassa da solo mentre parla la voce.</p>
+  </section>
+  <section class="extra"><button id="testVoice">Prova la voce</button><p class="note" id="voiceNote" hidden>Non riesco a caricare la voce. Ricarica la pagina.</p></section>
+</aside>
+<script>
+const $ = id => document.getElementById(id);
+const PREP = 5;
+const PLAYLIST = 'PLi-zRpQCWwzDWH1ecF_dPsobh80Y451oQ'; // playlist iniziale
+const DEMO = ['TW9d8vYrVFQ','3nQNiWdeH2Q','J2X5mJ3HDYE','K4DyBUG242c'];
+const store = { get:k=>{try{return localStorage.getItem(k)}catch{return null}}, set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}} };
+for (const id of ['url','vol']) { const v = store.get(id); if (v !== null) $(id).value = v; }
+// Un link del tipo …/?list=ID apre l'app con la playlist già pronta
+const given = new URLSearchParams(location.search).get('list');
+if (given || store.get('url') === null) $('url').value = 'https://music.youtube.com/playlist?list=' + (given || PLAYLIST);
+
+/* ---------- Voce ---------- */
+// File registrati: stesso suono e stesso ritardo (minimo) su ogni dispositivo
+const audio = new (window.AudioContext || window.webkitAudioContext)();
+const clips = {}; let sources = [];
+for (const w of ["tre", "due", "uno", "via", "ricomincia", "finito", "veloce", "recupera", "costante", "defatica", "meta", "cinque", "ultimo", "f1", "f2", "f3", "f4", "f5", "f6", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "r1", "r2", "r3"])
+  fetch(`voce/${w}.wav`).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => audio.decodeAudioData(b)).then(b => clips[w] = b)
+    .catch(() => $('voiceNote').hidden = false);
+function say(word){
+  if (!clips[word]) return;
+  if (audio.state !== 'running') audio.resume(); // iOS può sospenderlo quando parte il video
+  const s = audio.createBufferSource(); s.buffer = clips[word]; s.connect(audio.destination); s.start();
+  sources.push(s); s.onended = () => sources = sources.filter(x => x !== s);
+}
+function hush(){ sources.forEach(s => s.stop()); }
+
+/* ---------- Musica ---------- */
+// Due lettori ("piatti"): uno suona, l'altro tiene pronto il brano dopo.
+// Su iPhone/iPad il volume di YouTube non è regolabile: un solo lettore e cambio netto.
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const decks = []; let active = 0, ready = false, ducked = false, hintTimer;
+let ids = [], pos = 0, bad = new Set(), resolving = null, mix = null;
+const clock = () => (performance.now() - t0) / 1000;
+function message(t){ $('msg').textContent = t; $('msg').hidden = !t; }
+function parseLink(raw){
+  raw = raw.trim();
+  if (!raw) return { demo:true };
+  if (/^[\w-]{11}$/.test(raw)) return { v:raw };
+  let u; try { u = new URL(/^https?:/.test(raw) ? raw : 'https://' + raw); } catch { return null; }
+  const host = u.hostname;
+  if (!/(^|\.)youtube\.com$|^youtu\.be$/.test(host)) return null;
+  let v = u.searchParams.get('v') || (host === 'youtu.be' ? u.pathname.slice(1) : (u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{11})/) || [])[1]) || null;
+  let list = u.searchParams.get('list');
+  if (list && !/^[\w-]+$/.test(list)) return null;
+  if (list && /^(LM|LL|WL)$/.test(list)) { if (!v) return { priv:true }; list = null; }
+  if (list && /^RD(?!CLAK)/.test(list) && v) list = null; // radio automatica: non incorporabile
+  return v || list ? { v, list } : null;
+}
+const nextPos = from => { for (let i=1; i<=ids.length; i++) { const p = (from+i) % ids.length; if (!bad.has(ids[p])) return p; } return -1; };
+function prepareNext(){ const d = decks[1-active], n = nextPos(pos); if (d && !mix && n >= 0 && ids.length > 1) d.yt.cueVideoById(ids[n]); }
+function setQueue(list, start){
+  ids = list; pos = Math.max(0, start); bad = new Set(); resolving = null;
+  $('mixNote').hidden = ids.length > 1;
+  $('queue').textContent = ids === DEMO ? 'Brani di prova' : `${ids.length} ${ids.length === 1 ? 'brano' : 'brani'}`;
+  const d = decks[active];
+  running() ? d.yt.loadVideoById(ids[pos]) : d.yt.cueVideoById(ids[pos]);
+  levels(); prepareNext();
+}
+// Sul Mac risponde server.py; online ci sono i file preparati da aggiorna.py
+const getJson = u => fetch(u, { cache:'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+async function loadMusic(){
+  const m = parseLink($('url').value);
+  if (!m) return message('Non riconosco questo link. In YouTube Music usa Condividi, poi Copia link.');
+  if (m.priv) return message('Questa raccolta è privata. Usa una playlist pubblica o non in elenco.');
+  message(''); store.set('url', $('url').value);
+  if (!ready) return;
+  endMix();
+  if (m.demo) return setQueue(DEMO, 0);
+  if (!m.list) return setQueue([m.v], 0);
+  const job = resolving = { deck:active };
+  const unreadable = () => { resolving = null; message('Non riesco a leggere la playlist. Controlla che sia pubblica o non in elenco, poi premi di nuovo Carica.'); };
+  message('Carico la playlist…');
+  const found = await getJson('api/playlist?list=' + m.list) || await getJson(`playlist/${m.list}.json`);
+  if (resolving !== job) return;
+  if (found?.ids.length) {
+    message(''); setQueue(found.ids, m.v ? found.ids.indexOf(m.v) : 0);
+    $('queue').textContent = `${found.title || 'Playlist'}: ${ids.length} ${ids.length === 1 ? 'brano' : 'brani'}`; return;
+  }
+  // Riserva: alcune raccolte si leggono solo caricandole in un lettore
+  const until = Date.now() + 8000;
+  decks[active].yt.cuePlaylist({ listType:'playlist', list:m.list });
+  (function poll(){
+    if (resolving !== job) return;
+    const l = decks[job.deck].yt.getPlaylist();
+    if (job.failed) return unreadable();
+    if (job.cued && l?.length) { message(''); return setQueue([...l], m.v ? l.indexOf(m.v) : 0); }
+    if (Date.now() > until) return unreadable();
+    setTimeout(poll, 200);
+  })();
+}
+function setVol(d, v){ v = Math.round(v); if (d && d.vol !== v) { d.vol = v; d.yt.setVolume(v); } }
+function levels(){
+  if (!ready) return;
+  const base = $('vol').value * (ducked ? .25 : 1);
+  let k = 0;
+  if (mix && mix.from !== null) k = Math.min(1, Math.max(0, (clock() - mix.from) / (mix.to - mix.from)));
+  // curva a potenza costante: a metà mix il volume complessivo non cala
+  setVol(decks[active], base * Math.cos(k * Math.PI/2));
+  setVol(decks[1-active], base * Math.sin(k * Math.PI/2));
+  decks.forEach((d,i) => { d.box.style.zIndex = i === active ? 1 : mix ? 2 : 0; d.box.style.opacity = i === active || !mix ? 1 : k; });
+  if (k === 1) endMix();
+}
+function startMix(end){
+  if (!$('mix').checked || !ready || ids.length < 2 || resolving) return;
+  endMix();
+  const n = nextPos(pos); if (n < 0 || n === pos) return;
+  if (IOS) { pos = n; decks[active].yt.loadVideoById(ids[n]); return; }
+  mix = { next:n, from:null, end };
+  setVol(decks[1-active], 0); decks[1-active].yt.loadVideoById(ids[n]);
+}
+// Chiude il mix: se il brano nuovo è partito diventa quello attivo
+function endMix(){
+  if (!mix) return;
+  const m = mix; mix = null;
+  const quiet = decks[m.from !== null ? active : 1-active];
+  if (m.from !== null) { active = 1-active; pos = m.next; }
+  quiet.yt.pauseVideo();
+  levels(); prepareNext();
+}
+function duck(on){ if (on !== ducked) { ducked = on; levels(); } }
+function music(play){
+  clearTimeout(hintTimer);
+  if (!ready) { if (play) message('Il lettore di YouTube non è ancora pronto. Controlla la connessione.'); return; }
+  if (!play) return decks.forEach(d => d.yt.pauseVideo());
+  levels(); decks[active].yt.playVideo(); if (mix) decks[1-active].yt.playVideo();
+  hintTimer = setTimeout(() => { if (running() && !mix && ![1,3].includes(decks[active].yt.getPlayerState())) message('La musica non è partita da sola: tocca Play sul video.'); }, 5000);
+}
+function onState(i, s){
+  const d = decks[i];
+  if (s === 5 && resolving?.deck === i) resolving.cued = true;
+  if (s === 1) {
+    message(''); d.vol = null;
+    if (mix && i !== active && mix.from === null) {
+      mix.from = clock(); mix.to = Math.max(mix.end - .3, mix.from + 1.5); // se parte tardi, sfuma in fretta
+    }
+    levels();
+  }
+  if (s === 0 && i === active && !mix && !resolving && running()) {
+    const n = nextPos(pos); if (n < 0) return;
+    pos = n; d.yt.loadVideoById(ids[n]); prepareNext();
+  }
+}
+function onError(i){
+  if (resolving) { if (resolving.deck === i) resolving.failed = true; return; }
+  const incoming = mix && i !== active, p = incoming ? mix.next : i === active ? pos : nextPos(pos);
+  bad.add(ids[p]);
+  const n = nextPos(p);
+  if (n < 0 || bad.size > 10) return message(/^[\d.]+$/.test(location.hostname) && !location.hostname.startsWith('127.') ? 'Con un indirizzo numerico YouTube blocca molti brani. Apri l\'app con il nome del Mac, quello che finisce in .local.' : 'YouTube non permette di riprodurre questo contenuto qui. Prova un altro link.');
+  if (incoming) { if (n === pos) endMix(); else { mix.next = n; mix.from = null; decks[i].yt.loadVideoById(ids[n]); } }
+  else if (i === active) { pos = n; running() ? decks[i].yt.loadVideoById(ids[n]) : decks[i].yt.cueVideoById(ids[n]); prepareNext(); }
+  else prepareNext();
+}
+window.onYouTubeIframeAPIReady = () => {
+  const boxes = [...document.querySelectorAll('.deck')].slice(0, IOS ? 1 : 2); let left = boxes.length;
+  boxes.forEach((box, i) => {
+    decks[i] = { box, vol:null, yt:new YT.Player(box.firstElementChild, {
+      width:'100%', height:'100%', playerVars:{ playsinline:1, rel:0, origin:location.origin },
+      events:{ onReady(){ if (!--left) { ready = true; message(''); loadMusic(); } }, onStateChange:e => onState(i, e.data), onError:() => onError(i) }
+    }) };
+  });
+};
+const api = document.createElement('script'); api.src = 'https://www.youtube.com/iframe_api';
+api.onerror = () => message('Non riesco a raggiungere YouTube. Il timer funziona lo stesso.');
+document.head.append(api);
+
+/* ---------- Timer ---------- */
+const clamp = id => { const e = $(id); return Math.min(+e.max, Math.max(+e.min, Math.round(+e.value) || +e.min)); };
+const mmss = s => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const chosen = name => document.querySelector(`input[name=${name}]:checked`).value;
+const NAMES = { prep:'Preparati', work:'Esercizio', rest:'Pausa', fast:'Veloce', recover:'Recupero', steady:'Corsa', warm:'Riscaldamento', cool:'Defaticamento' };
+const ANNOUNCE = { rest:'', work:'ricomincia', fast:'veloce', recover:'recupera', steady:'costante', cool:'defatica' };
+const PHRASES = { fast:['f1','f2','f3','f4','f5','f6'], recover:['r1','r2','r3'], steady:['c1','c2','c3','c4','c5','c6','c7','c8'] };
+
+// Elenco delle tratte, uguale per circuito e corsa: { type, len, info }
+function makePlan(){
+  const tracts = []; let text;
+  if (chosen('activity') === 'circuit') {
+    const work = clamp('work'), rest = clamp('rest');
+    const n = Math.max(1, Math.round((clamp('total') * 60 + rest) / (work + rest)));
+    for (let i=1; i<=n; i++) { const info = `Giro ${i} di ${n}`; tracts.push({ type:'work', len:work, info }); if (i < n) tracts.push({ type:'rest', len:rest, info }); }
+    text = plural(n, 'giro', 'giri');
+  } else if (chosen('kind') === 'steady') {
+    tracts.push({ type:'steady', len:clamp('runMin') * 60, info:'' }); text = 'Corsa continua';
+  } else if (chosen('kind') === 'reps') {
+    const n = clamp('reps'), add = (type, id, info) => +$(id).value && tracts.push({ type, len:+$(id).value, info });
+    add('warm', 'warm', plural(n, 'ripetuta', 'ripetute'));
+    for (let i=1; i<=n; i++) { const info = `Ripetuta ${i} di ${n}`; add('fast', 'fast', info); if (i < n || +$('cool').value) add('recover', 'recover', info); }
+    add('cool', 'cool', ''); text = plural(n, 'ripetuta', 'ripetute');
+  } else {
+    const n = clamp('loops'), count = n * custom.length;
+    for (let i=0; i<count; i++) tracts.push({ ...custom[i % custom.length], info:`Tratta ${i+1} di ${count}` });
+    text = plural(count, 'tratta', 'tratte');
+  }
+  return { tracts, text, length:tracts.reduce((s,t) => s + t.len, 0), running:chosen('activity') === 'run' };
+}
+function shuffled(a){ a = [...a]; for (let i=a.length-1; i>0; i--) { const j = Math.random()*(i+1)|0; [a[i],a[j]] = [a[j],a[i]]; } return a; }
+function build(plan){
+  const phases = [], cues = [], mixes = []; let t = 0;
+  for (const p of [{ type:'prep', len:PREP, info:plan.tracts[0].info }, ...plan.tracts]) { phases.push({ ...p, start:t }); t += p.len; }
+  phases.forEach((p, i) => {
+    const end = p.start + p.len, next = phases[i+1];
+    ['tre','due','uno'].forEach((w,k) => cues.push({ t:end-3+k, text:w }));
+    const word = !next ? 'finito' : i === 0 ? 'via' : ANNOUNCE[next.type];
+    if (word) cues.push({ t:end, text:word });
+    // Il mix finisce insieme alla tratta; nel circuito occupa la pausa e mai l'esercizio
+    if (next && i && p.type !== 'work') mixes.push({ t:p.type === 'rest' ? p.start : end - Math.min(10, p.len/2), end });
+  });
+  if (plan.running) {
+    const extra = [], free = at => {
+      const p = phases.find(p => at < p.start + p.len);
+      return p && at >= p.start + 6 && at <= p.start + p.len - 8 && extra.every(c => Math.abs(c.t - at) > 10);
+    };
+    const add = (at, text) => { if (free(at)) extra.push({ t:at, text }); };
+    if (plan.length >= 600) { add(PREP + plan.length/2, 'meta'); add(t - 300, 'cinque'); }
+    if (plan.length >= 180) add(t - 60, 'ultimo');
+    const level = +$('motiv').value, bags = {};
+    const phrase = kind => { if (!bags[kind]?.length) bags[kind] = shuffled(PHRASES[kind]); return bags[kind].pop(); };
+    if (level) for (const p of phases.slice(1)) {
+      const kind = PHRASES[p.type] ? p.type : 'steady';
+      if (kind === 'recover' && level === 1) continue;
+      const every = kind === 'steady' ? (level === 2 ? 75 : 180) : (level === 2 ? 40 : 120);
+      const n = p.len < 24 ? 0 : Math.max(1, Math.floor(p.len / every));
+      for (let k=0; k<n; k++) { const at = p.start + p.len * (k + .5) / n; if (free(at)) add(at, phrase(kind)); }
+    }
+    cues.push(...extra);
+  }
+  cues.sort((a,b) => a.t - b.t);
+  return { phases, cues, mixes, end:t };
+}
+let run = null, current = null, t0 = 0, pausedAt = 0, state = 'idle', cueIndex = 0, lock;
+let mixIndex = 0;
+const running = () => state === 'running';
+// Il worker evita che il browser rallenti il timer con la scheda in secondo piano
+const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'])));
+ticker.onmessage = () => running() && tick();
+
+function tick(){
+  const now = (performance.now() - t0) / 1000;
+  while (cueIndex < run.cues.length && run.cues[cueIndex].t <= now) {
+    const c = run.cues[cueIndex++]; if (now - c.t < .8) say(c.text);
+  }
+  // musica bassa finché la voce parla
+  duck(run.cues.some(c => now > c.t - .3 && now < c.t + (clips[c.text]?.duration || 0) + .6));
+  if (now >= run.end) return finish();
+  const p = run.phases.find(p => now < p.start + p.len), left = p.start + p.len - now;
+  document.body.dataset.phase = p.type;
+  current = p;
+  while (run.mixes[mixIndex]?.t <= now) { const m = run.mixes[mixIndex++]; if (now < m.end - 1) startMix(m.end); }
+  if (p.type !== 'prep') mixSongEnd(now);
+  if (mix) levels();
+  showCount(Math.ceil(left), p.len);
+  const after = run.phases[run.phases.indexOf(p) + 1];
+  $('next').textContent = after ? `Poi: ${NAMES[after.type]} ${span(after.len)}` : '';
+  $('level').style.transform = `scaleY(${left / p.len})`;
+  if ($('phase').textContent !== NAMES[p.type]) $('phase').textContent = NAMES[p.type];
+  $('round').textContent = p.info;
+  $('left').textContent = mmss(Math.ceil(run.end - Math.max(now, PREP)));
+}
+const span = s => s < 60 ? s + ' s' : mmss(s);
+function showCount(s, len){ $('count').textContent = len >= 60 ? mmss(s) : s; $('count').classList.toggle('long', len >= 60); }
+// Nelle tratte lunghe sfuma anche quando il brano sta per finire da solo
+function mixSongEnd(now){
+  if (mix || !ready || IOS) return;
+  const yt = decks[active].yt, rest = yt.getDuration?.() - yt.getCurrentTime?.();
+  if (!(yt.getDuration?.() > 30) || !(rest < 10) || yt.getPlayerState() !== 1) return;
+  const m = run.mixes[mixIndex];
+  if (m && m.t < now + 12) { mixIndex++; startMix(m.end); } else startMix(now + rest);
+}
+async function keepAwake(on){
+  try { if (on) lock = await navigator.wakeLock?.request('screen'); else { await lock?.release(); lock = null; } } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && running()) keepAwake(true); });
+function setState(s){
+  state = s;
+  $('go').textContent = { idle:'Inizia', running:'Pausa', paused:'Riprendi', done:'Ripeti' }[s];
+  $('stop').hidden = !(s === 'running' || s === 'paused');
+  $('setup').disabled = !$('stop').hidden;
+  document.body.classList.toggle('active', !$('stop').hidden);
+  if (s === 'running') scrollTo(0, 0);
+  keepAwake(s === 'running');
+}
+function preview(){
+  const p = makePlan();
+  $('circuitBox').hidden = p.running; $('runBox').hidden = !p.running;
+  document.querySelectorAll('[data-kind]').forEach(e => e.hidden = e.dataset.kind !== chosen('kind'));
+  $('plan').textContent = `${p.text}, ${mmss(p.length)} in tutto.` + (p.running ? '' : ' Si chiude con un esercizio, non con una pausa.');
+  if (state === 'done') setState('idle');
+  if (state === 'idle') {
+    document.body.dataset.phase = 'idle'; showCount(p.tracts[0].len, p.tracts[0].len); $('level').style.transform = '';
+    $('phase').textContent = 'Pronto'; $('round').textContent = p.running && chosen('kind') === 'steady' ? '' : p.text; $('left').textContent = mmss(p.length);
+    $('next').textContent = p.running ? 'Si parte con: ' + NAMES[p.tracts[0].type] : '';
+  }
+}
+/* Impostazioni e tratte personalizzate */
+const DURATIONS = [15,30,45,60,75,90,105,120,150,180,210,240,270,300,360,420,480,540,600,720,900,1200,1500,1800,2700,3600];
+const FIELDS = ['total','work','rest','runMin','warm','reps','fast','recover','cool','loops','motiv'];
+const options = (v, none) => (none ? '<option value="0">Nessuno</option>' : '') + DURATIONS.map(d => `<option value="${d}"${d === v ? ' selected' : ''}>${d < 60 ? d + ' s' : mmss(d) + ' min'}</option>`).join('');
+let custom = [{ type:'steady', len:300 }, { type:'fast', len:120 }, { type:'recover', len:120 }, { type:'fast', len:60 }, { type:'recover', len:90 }, { type:'steady', len:300 }];
+document.querySelectorAll('.dur').forEach(e => e.innerHTML = options(+e.dataset.v, 'none' in e.dataset));
+try {
+  const c = JSON.parse(store.get('cfg')) || {};
+  for (const id of FIELDS) if (c[id] !== undefined) $(id).value = c[id];
+  for (const n of ['activity','kind']) { const e = document.querySelector(`input[name=${n}][value="${c[n]}"]`); if (e) e.checked = true; }
+  if (c.custom?.length) custom = c.custom.filter(t => NAMES[t.type] && DURATIONS.includes(t.len));
+} catch {}
+function save(){ store.set('cfg', JSON.stringify({ ...Object.fromEntries(FIELDS.map(id => [id, $(id).value])), activity:chosen('activity'), kind:chosen('kind'), custom })); }
+function drawTracts(){
+  $('tracts').innerHTML = custom.map((t,i) => `<div class="tract"><select data-i="${i}" data-f="type" aria-label="Tipo tratta ${i+1}">${['steady','fast','recover','warm','cool'].map(k => `<option value="${k}"${k === t.type ? ' selected' : ''}>${NAMES[k]}</option>`).join('')}</select><select data-i="${i}" data-f="len" aria-label="Durata tratta ${i+1}">${options(t.len)}</select><button type="button" data-del="${i}" aria-label="Togli tratta ${i+1}"${custom.length === 1 ? ' disabled' : ''}>×</button></div>`).join('');
+}
+$('tracts').onchange = e => { const { i, f } = e.target.dataset; custom[i][f] = f === 'len' ? +e.target.value : e.target.value; };
+$('tracts').onclick = e => { const i = e.target.dataset.del; if (i !== undefined && custom.length > 1) { custom.splice(i, 1); drawTracts(); save(); preview(); } };
+$('addTract').onclick = () => { custom.push({ type:custom.at(-1).type === 'fast' ? 'recover' : 'fast', len:60 }); drawTracts(); save(); preview(); };
+$('setup').addEventListener('input', preview);
+$('setup').addEventListener('change', e => { if (e.target.type === 'number') e.target.value = clamp(e.target.id); save(); preview(); });
+drawTracts();
+function finish(){
+  endMix();
+  document.body.dataset.phase = 'done'; $('count').textContent = '0'; $('phase').textContent = 'Finito'; $('next').textContent = ''; $('left').textContent = '0:00';
+  setState('done');
+  setTimeout(() => { if (!running()) { music(false); duck(false); } }, 1500);
+}
+$('go').onclick = () => {
+  audio.resume();
+  if (state === 'running') { pausedAt = performance.now(); setState('paused'); $('phase').textContent = 'In pausa'; hush(); music(false); return; }
+  if (state === 'paused') t0 += performance.now() - pausedAt;
+  else { run = build(makePlan()); cueIndex = mixIndex = 0; current = null; t0 = performance.now(); }
+  setState('running'); music(true); tick();
+};
+$('stop').onclick = () => { setState('idle'); endMix(); hush(); music(false); duck(false); preview(); };
+$('vol').oninput = () => { store.set('vol', $('vol').value); levels(); };
+$('mix').checked = store.get('mix') !== '0';
+$('mix').onchange = () => store.set('mix', $('mix').checked ? '1' : '0');
+$('musicForm').onsubmit = e => { e.preventDefault(); loadMusic(); };
+$('testVoice').onclick = () => { audio.resume(); duck(true); ['tre','due','uno','ricomincia'].forEach((w,i) => setTimeout(say, i*1000, w)); setTimeout(() => !running() && duck(false), 5000); };
+preview();
+</script>
+</body>
+</html>
