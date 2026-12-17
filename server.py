@@ -22,7 +22,7 @@ def find(node, key):
 def read_playlist(list_id):
     hit = cache.get(list_id)
     if hit and time.time() - hit[0] < 60: return hit[1]
-    req = urllib.request.Request('https://www.youtube.com/playlist?list=' + list_id,
+    req = urllib.request.Request('https://www.youtube.com/playlist?list=' + list_id + '&hl=it&gl=IT',
                                  headers={'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'it', 'Cookie': 'SOCS=CAI'})
     html = urllib.request.urlopen(req, timeout=10).read().decode('utf-8', 'replace')
     start = re.search(r'ytInitialData\s*=\s*', html)
