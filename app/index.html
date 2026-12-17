@@ -29,6 +29,11 @@ body{margin:0;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr)
 .top{display:flex;justify-content:space-between;gap:16px;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
 .count{font:800 min(62vh,38vw)/.8 "Saira Extra Condensed",Impact,sans-serif;font-variant-numeric:tabular-nums;text-align:center;margin:0}
 .count.long{font-size:min(44vh,19vw)}
+#heart{align-self:center;display:flex;align-items:baseline;gap:10px;font-size:30px;font-variant-numeric:tabular-nums;margin:8px 0}
+#heart[hidden]{display:none}
+#heart b{font:800 52px/1 "Saira Extra Condensed",Impact,sans-serif}
+#heart small{font-size:16px;font-weight:600}
+#heart.lost span,#heart.lost b{opacity:.45}
 .next{text-align:center;font-size:20px;font-weight:600;margin:0;min-height:29px;font-variant-numeric:tabular-nums}
 .seg{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-bottom:16px}
 .seg label{flex:1;position:relative;text-align:center}
@@ -45,6 +50,15 @@ select{font:inherit;width:100%;height:46px;padding:0 8px;margin-top:4px;border:1
 .files li{display:flex;align-items:center;gap:8px;border-bottom:1px solid #d8d3cc}
 .files span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .files button{min-height:44px;min-width:44px;padding:0;border:0;font-size:22px}
+.files li{flex-wrap:wrap}
+.files .open{font-size:16px;min-width:64px;text-decoration:underline}
+.detail{width:100%;padding:0 0 12px}
+.detail h3{font-size:16px;margin:12px 0 6px}
+.detail svg{display:block;width:100%;height:auto}
+.detail text{font:13px Saira,system-ui,sans-serif;fill:#5b5650}
+.detail p{margin:6px 0}
+.detail i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 5px 0 8px;vertical-align:-1px}
+#logList{max-height:none}
 #track{font-weight:600;margin:0 0 12px}
 .small{min-height:46px;font-size:16px;border-width:1px;width:100%;margin-bottom:12px}
 .buttons{display:flex;gap:12px;justify-content:center}
@@ -91,8 +105,10 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
 <main class="stage">
   <div class="level" id="level"></div>
   <div class="top"><span id="phase" aria-live="polite">Pronto</span><span id="round"></span><span id="left"></span></div>
+  <div id="heart" hidden><span aria-hidden="true">♥</span> <b id="heartNow">--</b> <small id="heartState"></small></div>
   <p class="count" id="count">30</p>
   <p class="next" id="next"></p>
+  <p class="next" id="live" hidden></p>
   <div class="buttons"><button class="main" id="go">Inizia</button><button id="stop" hidden>Termina</button></div>
 </main>
 <aside>
@@ -126,7 +142,13 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
         <button type="button" class="small" id="addTract">Aggiungi tratta</button>
         <label>Ripeti la sequenza (volte)<input type="number" id="loops" min="1" max="40" value="1"></label>
       </div>
-      <label style="margin-top:12px">Frasi motivazionali<select id="motiv"><option value="0">Mai</option><option value="1" selected>Ogni tanto</option><option value="2">Spesso</option></select></label>
+      <div class="row two" style="margin-top:12px">
+        <label>Coach<select id="coach"><option value="mo">Motivatore</option><option value="es">Esperto</option><option value="pr">Professionista</option></select></label>
+        <label>Quanto parla<select id="talk"><option value="0">Mai</option><option value="150">Poco</option><option value="75" selected>Normale</option><option value="40">Tanto</option></select></label>
+        <label>La tua età<input type="number" id="age" min="10" max="99" placeholder="Facoltativa"></label>
+      </div>
+      <p class="note" id="coachNote"></p>
+      <label class="check"><input type="checkbox" id="gps" checked>Registra percorso e distanza (GPS)</label>
     </div>
     <p class="note" id="plan"></p>
   </fieldset>
@@ -161,7 +183,7 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
   <section class="extra">
     <h2>Battito dall'orologio</h2>
     <button type="button" class="small" id="watch">Collega l'orologio</button>
-    <p class="note" id="watchNote" role="status" style="margin:0">Sul Huawei attiva prima la trasmissione del battito: Impostazioni, poi Trasmissioni dati FC.</p>
+    <p class="note" id="watchNote" role="status" style="margin:0">Sul Huawei attiva prima la trasmissione del battito: app Impostazioni, poi la voce sulla trasmissione dei dati FC (HR Data Broadcasts).</p>
   </section>
   <section class="extra">
     <h2>Registro</h2>
@@ -185,17 +207,28 @@ if (given || store.get('url') === null) $('url').value = 'https://music.youtube.
 /* ---------- Voce ---------- */
 // File registrati: stesso suono e stesso ritardo (minimo) su ogni dispositivo
 const audio = new (window.AudioContext || window.webkitAudioContext)();
-const clips = {}; let sources = [];
-for (const w of ["tre", "due", "uno", "via", "ricomincia", "finito", "veloce", "recupera", "costante", "defatica", "meta", "cinque", "ultimo", "f1", "f2", "f3", "f4", "f5", "f6", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "r1", "r2", "r3"])
-  fetch(`voce/${w}.wav`).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => audio.decodeAudioData(b)).then(b => clips[w] = b)
-    .catch(() => $('voiceNote').hidden = false);
-function say(word){
-  if (!clips[word]) return;
-  if (audio.state !== 'running') audio.resume(); // iOS può sospenderlo quando parte il video
-  const s = audio.createBufferSource(); s.buffer = clips[word]; s.connect(audio.destination); s.start();
-  sources.push(s); s.onended = () => sources = sources.filter(x => x !== s);
+const clips = {}, loading = {}; let sources = [], talkUntil = 0;
+const WAV = ['tre','due','uno','via','ricomincia','finito','veloce','recupera','costante','defatica','meta','cinque','ultimo'];
+const ensure = w => loading[w] ||= fetch(`voce/${w}.${WAV.includes(w) ? 'wav' : 'm4a'}`).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); })
+  .then(b => audio.decodeAudioData(b)).then(b => clips[w] = b).catch(e => { delete loading[w]; throw e; });
+for (const w of WAV) ensure(w).catch(() => $('voiceNote').hidden = false);
+function playClips(words, at){
+  for (const w of words) {
+    const s = audio.createBufferSource(); s.buffer = clips[w]; s.connect(audio.destination); s.start(at);
+    sources.push(s); s.onended = () => sources = sources.filter(x => x !== s);
+    at += clips[w].duration + .06;
+  }
+  talkUntil = performance.now() + (at - audio.currentTime) * 1000;
 }
-function hush(){ sources.forEach(s => s.stop()); }
+// Una parola o una sequenza, es. ['battito','n152','es-ok-1']
+function say(text){
+  const words = [text].flat();
+  if (audio.state !== 'running') audio.resume(); // il telefono può sospenderlo quando parte un video
+  if (words.every(w => clips[w])) return playClips(words, audio.currentTime);
+  const asked = performance.now();
+  Promise.all(words.map(ensure)).then(() => { if (performance.now() - asked < 2500 && running()) playClips(words, audio.currentTime); }).catch(() => {});
+}
+function hush(){ sources.forEach(s => s.stop()); talkUntil = 0; }
 
 /* ---------- Musica ---------- */
 // Due lettori ("piatti"): uno suona, l'altro tiene pronto il brano dopo.
@@ -448,7 +481,12 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const chosen = name => document.querySelector(`input[name=${name}]:checked`).value;
 const NAMES = { prep:'Preparati', work:'Esercizio', rest:'Pausa', fast:'Veloce', recover:'Recupero', steady:'Corsa', warm:'Riscaldamento', cool:'Defaticamento' };
 const ANNOUNCE = { rest:'', work:'ricomincia', fast:'veloce', recover:'recupera', steady:'costante', cool:'defatica' };
-const PHRASES = { fast:['f1','f2','f3','f4','f5','f6'], recover:['r1','r2','r3'], steady:['c1','c2','c3','c4','c5','c6','c7','c8'] };
+// Quante frasi ha ogni coach per situazione (i testi sono in voci.py)
+const PHRASES = {
+  mo:{ steady:8, fast:5, recover:3, warm:2, cool:2, ok:2, alto:2, basso:2 },
+  es:{ steady:9, fast:5, recover:3, warm:2, cool:2, ok:2, alto:2, basso:2 },
+  pr:{ steady:8, fast:5, recover:3, warm:2, cool:2, ok:2, alto:2, basso:2 }
+};
 
 // Elenco delle tratte, uguale per circuito e corsa: { type, len, info }
 function makePlan(){
@@ -495,7 +533,7 @@ function build(plan){
   phases.forEach((p, i) => {
     const end = p.start + p.len, next = phases[i+1];
     ['tre','due','uno'].forEach((w,k) => cues.push({ t:end-3+k, text:w }));
-    const word = !next ? 'finito' : i === 0 ? 'via' : ANNOUNCE[next.type];
+    const word = !next ? (plan.running && +$('talk').value ? ['finito', $('coach').value + '-fine-1'] : 'finito') : i === 0 ? 'via' : ANNOUNCE[next.type];
     if (word) cues.push({ t:end, text:word });
     // Il mix finisce insieme alla tratta; nel circuito occupa la pausa e mai l'esercizio
     if (next && i && p.type !== 'work') mixes.push({ t:p.type === 'rest' ? p.start : end - Math.min(10, p.len/2), end });
@@ -503,20 +541,14 @@ function build(plan){
   if (plan.running) {
     const extra = [], free = at => {
       const p = phases.find(p => at < p.start + p.len);
-      return p && at >= p.start + 6 && at <= p.start + p.len - 8 && extra.every(c => Math.abs(c.t - at) > 10);
+      return p && at >= p.start + 6 && at <= p.start + p.len - 12 && extra.every(c => Math.abs(c.t - at) > 12);
     };
     const add = (at, text) => { if (free(at)) extra.push({ t:at, text }); };
     if (plan.length >= 600) { add(PREP + plan.length/2, 'meta'); add(t - 300, 'cinque'); }
     if (plan.length >= 180) add(t - 60, 'ultimo');
-    const level = +$('motiv').value, bags = {};
-    const phrase = kind => { if (!bags[kind]?.length) bags[kind] = shuffled(PHRASES[kind]); return bags[kind].pop(); };
-    if (level) for (const p of phases.slice(1)) {
-      const kind = PHRASES[p.type] ? p.type : 'steady';
-      if (kind === 'recover' && level === 1) continue;
-      const every = kind === 'steady' ? (level === 2 ? 75 : 180) : (level === 2 ? 40 : 120);
-      const n = p.len < 24 ? 0 : Math.max(1, Math.floor(p.len / every));
-      for (let k=0; k<n; k++) { const at = p.start + p.len * (k + .5) / n; if (free(at)) add(at, phrase(kind)); }
-    }
+    const every = +$('talk').value;
+    if (every) for (const p of phases.slice(1)) for (let at = p.start + Math.min(25, p.len * .45); at < p.start + p.len; at += every)
+      if (free(at)) extra.push({ t:at, coach:p });
     cues.push(...extra);
   }
   cues.sort((a,b) => a.t - b.t);
@@ -532,17 +564,18 @@ ticker.onmessage = () => running() && tick();
 function tick(){
   const now = (performance.now() - t0) / 1000;
   while (cueIndex < run.cues.length && run.cues[cueIndex].t <= now) {
-    const c = run.cues[cueIndex++]; if (now - c.t < .8) say(c.text);
+    const c = run.cues[cueIndex++]; if (now - c.t < .8) c.coach ? coachSays(c.coach, now) : say(c.text);
   }
   // musica bassa finché la voce parla
-  duck(run.cues.some(c => now > c.t - .3 && now < c.t + (clips[c.text]?.duration || 0) + .6));
+  duck(run.cues.some(c => now > c.t - .3 && now < c.t + .6) || performance.now() < talkUntil + 600);
   if (now >= run.end) return finish();
+  if (record) sample(now);
   if (record && now - PREP - (record.done || 0) >= 10) saveRecord(now);
   const p = run.phases.find(p => now < p.start + p.len), left = p.start + p.len - now;
   document.body.dataset.phase = p.type;
   current = p;
   while (run.mixes[mixIndex]?.t <= now) { const m = run.mixes[mixIndex++]; if (now < m.end - 1) startMix(m.end); }
-  if (p.type !== 'prep') mixSongEnd(now);
+  if (p.type !== 'prep') { mixSongEnd(now); follow(now, p); }
   // Il brano nuovo può tardare per la pubblicità: intanto continua quello attuale.
   // Se non parte proprio, cambia brano sul lettore che già suona
   if (mix && mix.from === null && now - mix.asked > 45) {
@@ -551,7 +584,9 @@ function tick(){
   if (mix) levels();
   showCount(Math.ceil(left), p.len);
   const after = run.phases[run.phases.indexOf(p) + 1];
-  $('next').textContent = [after && `Poi: ${NAMES[after.type]} ${span(after.len)}`, bpm() && `♥ ${bpm()}`].filter(Boolean).join('  ·  ');
+  $('next').textContent = after ? `Poi: ${NAMES[after.type]} ${span(after.len)}` : '';
+  const live = [track.on && `${km(track.dist)} km`, pace() && `${mmss(pace())} /km`].filter(Boolean).join('  ·  ');
+  $('live').textContent = live; $('live').hidden = !live;
   $('level').style.transform = `scaleY(${left / p.len})`;
   if ($('phase').textContent !== NAMES[p.type]) $('phase').textContent = NAMES[p.type];
   $('round').textContent = p.info;
@@ -581,42 +616,145 @@ function setState(s){
   keepAwake(s === 'running');
 }
 /* ---------- Battito via Bluetooth (servizio standard "heart_rate") ---------- */
-let pulse = 0, pulseAt = 0, watch = null;
+let pulse = 0, pulseAt = -1e6, watch = null, since = 0, beatsGot = 0, retrying = false;
 const bpm = () => performance.now() - pulseAt < 6000 ? pulse : 0;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const inTime = (job, ms) => Promise.race([job, pause(ms).then(() => { throw new Error('tempo scaduto'); })]);
 const watchSays = t => $('watchNote').textContent = t;
+// Il battito in grande sopra il timer, anche prima di iniziare
+function showHeart(){
+  $('heart').hidden = !watch;
+  $('heart').classList.toggle('lost', !bpm());
+  $('heartNow').textContent = bpm() || '--';
+  $('heartState').textContent = bpm() ? (maxPulse() ? `${Math.round(bpm() / maxPulse() * 100)}% del massimo` : 'battiti al minuto') : retrying ? 'mi ricollego…' : 'aspetto il battito…';
+}
+setInterval(() => watch && showHeart(), 1000);
 function onPulse(e){
   const v = e.target.value, n = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1);
-  if (n < 30 || n > 240) return; // sensore non a contatto
-  pulse = n; pulseAt = performance.now(); watchSays(`Collegato: ${n} battiti al minuto`);
+  beatsGot++;
+  if (n < 30 || n > 240) return watchSays('Collegato, ma l\'orologio non legge il battito: stringi un po\' il cinturino.');
+  pulse = n; pulseAt = performance.now(); watchSays('Collegato: il battito arriva.'); showHeart();
   if (record && running() && clock() > PREP) { record.beats = (record.beats || 0) + n; record.reads = (record.reads || 0) + 1; record.max = Math.max(record.max || 0, n); }
 }
-async function listen(){
-  const g = await watch.gatt.connect(), c = await (await g.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
-  c.addEventListener('characteristicvaluechanged', onPulse); await c.startNotifications();
-  $('watch').textContent = 'Scollega l\'orologio'; watchSays('Collegato, aspetto il battito…');
+async function listen(w){
+  const g = await inTime(w.gatt.connect(), 15000);
+  const c = await inTime(g.getPrimaryService('heart_rate').then(s => s.getCharacteristic('heart_rate_measurement')), 10000);
+  c.removeEventListener('characteristicvaluechanged', onPulse); c.addEventListener('characteristicvaluechanged', onPulse);
+  await inTime(c.startNotifications(), 10000);
+  since = performance.now(); beatsGot = 0; watchSays('Collegato, aspetto il battito…');
 }
-async function again(tries = 10){ // se il segnale cade, riprova per circa un minuto
-  for (const w = watch; tries-- && watch === w && w;) {
-    watchSays('Segnale perso, riprovo…'); await new Promise(r => setTimeout(r, 6000));
-    if (watch !== w) return;
-    try { return await listen(); } catch {}
+const HELP = 'Sull\'orologio lascia aperta la schermata della trasmissione, oppure avvia da lì un allenamento. Se cade ancora, chiudi Huawei Health sul telefono.';
+// Un solo ciclo alla volta: subito, poi a intervalli crescenti, finché l'orologio non torna (massimo 10 minuti)
+async function reconnect(w){
+  if (retrying) return; retrying = true; showHeart();
+  const lasted = since ? Math.round((performance.now() - since) / 1000) : 0, got = beatsGot, start = performance.now();
+  for (let wait = 500; watch === w && performance.now() - start < 600000; wait = Math.min(wait * 2, 8000)) {
+    watchSays(`Collegamento caduto${lasted ? ` dopo ${lasted} s, ${plural(got, 'battito ricevuto', 'battiti ricevuti')}` : ''}. Mi ricollego… ${HELP}`);
+    await pause(wait); if (watch !== w) break;
+    try { await listen(w); if (w.gatt.connected !== false) { retrying = false; showHeart(); return; } } catch { try { w.gatt.disconnect(); } catch {} }
   }
-  if (watch) { watch = null; $('watch').textContent = 'Collega l\'orologio'; watchSays('Orologio scollegato. Controlla che stia trasmettendo il battito.'); }
+  retrying = false;
+  if (watch === w) dropWatch('Non riesco a ricollegarmi. ' + HELP);
 }
+function dropWatch(text){ const w = watch; watch = null; try { w?.gatt.disconnect(); } catch {} $('watch').textContent = 'Collega l\'orologio'; watchSays(text); showHeart(); }
 $('watch').onclick = async () => {
-  if (watch) { const w = watch; watch = null; w.gatt.disconnect(); $('watch').textContent = 'Collega l\'orologio'; return watchSays('Orologio scollegato.'); }
+  if (watch) return dropWatch('Orologio scollegato.');
   if (!navigator.bluetooth) return watchSays('Questo browser non può usare il Bluetooth. Apri l\'app in Chrome su Android, dall\'indirizzo online.');
-  try {
-    const w = await navigator.bluetooth.requestDevice({ filters:[{ services:['heart_rate'] }, { namePrefix:'HUAWEI' }], optionalServices:['heart_rate'] });
-    watch = w; watchSays('Mi collego…');
-    await listen(); w.addEventListener('gattserverdisconnected', () => watch === w && again());
-  } catch (e) {
-    watch = null;
-    watchSays(e.name === 'NotFoundError' ? 'Nessun orologio scelto. Se non compare, controlla che la trasmissione del battito e il Bluetooth siano attivi.' : 'Collegamento non riuscito. Attiva la trasmissione del battito sull\'orologio e riprova.');
-  }
+  let w;
+  try { w = await navigator.bluetooth.requestDevice({ filters:[{ services:['heart_rate'] }, { namePrefix:'HUAWEI' }], optionalServices:['heart_rate'] }); }
+  catch (e) { return watchSays(e.name === 'NotFoundError' ? 'Nessun orologio scelto. Se non compare, attiva la trasmissione del battito e controlla il Bluetooth.' : 'Il telefono non permette il Bluetooth: ' + e.message); }
+  watch = w; since = 0; $('watch').textContent = 'Scollega l\'orologio'; watchSays('Mi collego…'); showHeart();
+  if (!w.heard) { w.heard = true; w.addEventListener('gattserverdisconnected', () => watch === w && reconnect(w)); }
+  try { await listen(w); } catch { if (watch === w) reconnect(w); }
 };
 
+/* ---------- Coach ---------- */
+const bags = {}; let turn = 0, highSince = 0, lastAlarm = -999;
+function phrase(group){
+  const key = $('coach').value + '-' + group;
+  if (!bags[key]?.length) bags[key] = shuffled(Array.from({ length:PHRASES[$('coach').value][group] }, (_, i) => `${key}-${i+1}`));
+  return bags[key].pop();
+}
+const maxPulse = () => +$('age').value ? 208 - .7 * clamp('age') : 0; // stima di Tanaka
+const ZONES = { warm:[.5,.72], cool:[0,.72], recover:[0,.78], steady:[.65,.82], fast:[.78,.95] };
+const minutes = m => m === 1 ? ['minuto1'] : ['n' + m, 'minuti'];
+const spokenPace = s => [...minutes(Math.floor(s/60)), ...(s % 60 > 1 ? ['e', 'n' + s % 60, 'secondi'] : [])];
+// A turno: consiglio, battito con giudizio sulla tratta, consiglio, passo medio
+function coachSays(p, now){
+  const k = turn++ % 4, beat = bpm(), avg = track.dist > 300 ? Math.round(track.time / track.dist * 1000) : 0;
+  if (k % 2 === 1 && beat && !(k === 3 && avg)) {
+    const share = beat / maxPulse(), [lo, hi] = ZONES[p.type];
+    if (!maxPulse()) return say(['battito', 'n' + beat, phrase(p.type)]);
+    // dopo un cambio il cuore si adegua in ritardo: per 40 secondi niente giudizi
+    if (now - p.start > 40 || (share >= lo && share <= hi)) return say(['battito', 'n' + beat, phrase(share > hi ? 'alto' : share < lo ? 'basso' : 'ok')]);
+  }
+  if (k === 3 && avg && avg < 1200) return say(['passomedio', ...spokenPace(avg), 'alkm']);
+  say(phrase(p.type));
+}
+const quiet = (now, sec) => performance.now() > talkUntil + 500 && !run.cues.some(c => c.t > now - 1 && c.t < now + sec);
+// Controlli continui: chilometri completati e battito troppo alto
+function follow(now, p){
+  if (!record?.running) return;
+  const kmDone = Math.floor(track.dist / 1000);
+  if (kmDone > track.said && quiet(now, 7)) {
+    track.said = kmDone; const split = track.splits[kmDone-1];
+    if (+$('talk').value) say(['chilometro', 'n' + kmDone, ...(split && split < 3600 ? ['intempo', ...spokenPace(split)] : [])]);
+  }
+  if (!maxPulse() || bpm() < maxPulse() * (p.type === 'fast' ? 1 : .96)) highSince = now;
+  else if (now - highSince > 15 && now - lastAlarm > 150 && quiet(now, 5)) { lastAlarm = now; say('pericolo'); }
+}
+
+/* ---------- GPS ---------- */
+const track = { on:false, dist:0, time:0, said:0, splits:[], last:null, recent:[], pos:null };
+const km = m => (m / 1000).toFixed(2).replace('.', ',');
+let geo = null;
+function metres(a, b){
+  const r = Math.PI / 180, x = Math.sin((b.lat-a.lat)*r/2)**2 + Math.cos(a.lat*r) * Math.cos(b.lat*r) * Math.sin((b.lon-a.lon)*r/2)**2;
+  return 12742000 * Math.asin(Math.sqrt(x));
+}
+function onPosition(e){
+  if (!running() || !record || clock() < PREP) { track.last = null; return; }
+  const c = e.coords; if (c.accuracy > 35) return;
+  const at = clock() - PREP, here = { lat:c.latitude, lon:c.longitude, at };
+  track.on = true; track.pos = here;
+  if (!track.last) { track.last = here; return; }
+  const d = metres(track.last, here), dt = at - track.last.at;
+  if (d < Math.max(4, c.accuracy * .4)) return;       // fermo o rumore del GPS
+  if (dt <= 0 || d / dt > 9) { if (dt > 20) track.last = here; return; } // salto impossibile a piedi
+  const before = track.dist; track.dist += d; track.time = at; track.last = here;
+  for (let k = Math.floor(before/1000) + 1; k * 1000 <= track.dist; k++) {
+    const when = at - dt * (track.dist - k*1000) / d; // istante esatto del chilometro
+    track.splits.push(Math.round(when - (track.kmAt || 0))); track.kmAt = when;
+  }
+  track.recent.push({ at, dist:track.dist }); while (at - track.recent[0].at > 40) track.recent.shift();
+}
+function pace(){ // passo degli ultimi 40 secondi circa
+  const r = track.recent, a = r[0], b = r.at(-1);
+  if (!a || b.dist - a.dist < 30 || clock() - PREP - b.at > 15) return 0;
+  const s = Math.round((b.at - a.at) / (b.dist - a.dist) * 1000); return s < 1200 ? s : 0;
+}
+function startGps(){
+  stopGps(); Object.assign(track, { on:false, dist:0, time:0, said:0, splits:[], last:null, recent:[], pos:null, kmAt:0 });
+  if (!record.running || !$('gps').checked || !navigator.geolocation) return;
+  geo = navigator.geolocation.watchPosition(onPosition, e => { if (e.code === 1) message('GPS non autorizzato: registro tempo e battito, ma non la distanza.'); }, { enableHighAccuracy:true, maximumAge:0 });
+}
+function stopGps(){ if (geo !== null) navigator.geolocation.clearWatch(geo); geo = null; track.on = false; }
+
 /* ---------- Registro ---------- */
+// Riassunto in localStorage, corsa completa (un punto ogni 5 secondi) in un archivio a parte
+let detail = null, runsDb = null;
+const runsReady = new Promise(done => { try {
+  const q = indexedDB.open('corse', 1); q.onupgradeneeded = () => q.result.createObjectStore('corse', { keyPath:'id' });
+  q.onsuccess = () => { runsDb = q.result; done(); }; q.onerror = done;
+} catch { done(); } });
+const runsStore = mode => runsDb?.transaction('corse', mode).objectStore('corse');
+const readRun = async id => { await runsReady; const s = runsStore('readonly'); return s && new Promise(ok => { const q = s.get(id); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); };
+function sample(now){
+  const at = Math.floor(now - PREP);
+  if (!detail || at < 0 || (detail.samples.length && at - detail.samples.at(-1).t < 5)) return;
+  const pos = track.pos && at - track.pos.at < 12 ? track.pos : null;
+  detail.samples.push({ t:at, b:bpm() || null, d:Math.round(track.dist), ...(pos && { lat:pos.lat, lon:pos.lon }) });
+}
 let record = null, logs = [];
 try { logs = JSON.parse(store.get('log')) || []; } catch {}
 const long = s => s >= 3600 ? `${Math.floor(s/3600)} h ${Math.round(s%3600/60)} min` : mmss(s);
@@ -629,17 +767,56 @@ function drawLog(){
     const when = new Date(l.id).toLocaleString('it-IT', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
     t.style.whiteSpace = 'normal'; t.style.padding = '8px 0';
     t.append(when, document.createElement('br'), `${l.what}, ${mmss(l.done)}${l.done < l.planned ? ' di ' + mmss(l.planned) : ''}`);
+    if (l.dist) t.append(document.createElement('br'), `${km(l.dist)} km, ${mmss(Math.round(l.distTime / l.dist * 1000))} al km`);
     if (l.reads) t.append(document.createElement('br'), `Battito medio ${Math.round(l.beats / l.reads)}, massimo ${l.max}`);
     del.type = 'button'; del.textContent = '×'; del.ariaLabel = 'Togli dal registro ' + when;
-    del.onclick = () => { logs = logs.filter(x => x !== l); store.set('log', JSON.stringify(logs)); drawLog(); };
-    li.append(t, del); return li;
+    del.onclick = () => { logs = logs.filter(x => x !== l); store.set('log', JSON.stringify(logs)); try { runsStore('readwrite')?.delete(l.id); } catch {} drawLog(); };
+    const open = document.createElement('button'); open.type = 'button'; open.className = 'open'; open.textContent = 'Apri'; open.ariaLabel = 'Apri ' + when; open.ariaExpanded = false;
+    const box = document.createElement('div'); box.className = 'detail'; box.hidden = true;
+    open.onclick = async () => { if (box.hidden) drawRun(box, l, await readRun(l.id)); box.hidden = !box.hidden; open.textContent = box.hidden ? 'Apri' : 'Chiudi'; open.ariaExpanded = !box.hidden; };
+    li.append(t, open, del, box); return li;
   }));
+}
+const COLORS = { warm:'#ffd062', cool:'#ffd062', steady:'#a9dc86', fast:'#ff7a59', recover:'#8fd0ea', work:'#ff7a59', rest:'#8fd0ea' };
+// Testo e numeri sono tutti prodotti dall'app, quindi si può comporre l'HTML direttamente
+function drawRun(box, l, d){
+  if (!d?.samples.length) { box.textContent = 'Di questo allenamento c\'è solo il riassunto.'; return; }
+  const W = 320, H = 120, end = Math.max(d.done, 1), x = t => (t / end * W).toFixed(1), beats = d.samples.filter(p => p.b), path = d.samples.filter(p => p.lat);
+  const bands = h => d.tracts.filter(p => p.t < end).map(p => `<rect x="${x(p.t)}" y="${h}" width="${Math.max(1, (Math.min(end, p.t + p.len) - p.t) / end * W - 1).toFixed(1)}" height="10" fill="${COLORS[p.type]}"><title>${NAMES[p.type]} ${mmss(p.len)}</title></rect>`).join('');
+  let html = '';
+  if (beats.length > 1) {
+    const lo = Math.min(...beats.map(p => p.b)) - 5, hi = Math.max(...beats.map(p => p.b)) + 5, y = b => (H - (b - lo) / (hi - lo) * H).toFixed(1);
+    let line = '', prev = null; for (const p of beats) { line += `${prev !== null && p.t - prev < 20 ? 'L' : 'M'}${x(p.t)} ${y(p.b)}`; prev = p.t; }
+    html += `<h3>Battito</h3><svg viewBox="0 -8 360 ${H + 40}" role="img" aria-label="Battito da ${lo+5} a ${hi-5}">` +
+      [lo+5, hi-5].map(b => `<line x1="0" x2="${W}" y1="${y(b)}" y2="${y(b)}" stroke="#d8d3cc"/><text x="${W+6}" y="${+y(b)+4}">${b}</text>`).join('') +
+      `<path d="${line}" fill="none" stroke="#1b1a1f" stroke-width="2" stroke-linejoin="round"/>${bands(H + 4)}<text x="0" y="${H+28}">0:00</text><text x="${W}" y="${H+28}" text-anchor="end">${mmss(d.done)}</text></svg>`;
+  } else html += `<h3>Tratte</h3><svg viewBox="0 0 360 30" role="img" aria-label="Tratte">${bands(0)}<text x="0" y="26">0:00</text><text x="${W}" y="26" text-anchor="end">${mmss(d.done)}</text></svg>`;
+  html += `<p class="note">${[...new Set(d.tracts.map(p => p.type))].map(k => `<i style="background:${COLORS[k]}"></i>${NAMES[k]}`).join(' ')}</p>`;
+  if (d.splits.length) html += `<h3>Chilometri</h3><p>${d.splits.map((s,i) => `${i+1}: <b>${mmss(s)}</b>`).join(' &nbsp; ')}</p>`;
+  if (path.length > 2) {
+    const k = Math.cos(path[0].lat * Math.PI/180), X = path.map(p => p.lon * k), Y = path.map(p => -p.lat), x0 = Math.min(...X), y0 = Math.min(...Y), z = Math.max(Math.max(...X) - x0, Math.max(...Y) - y0) || 1;
+    const P = path.map((_, i) => [10 + (X[i]-x0)/z*200, 10 + (Y[i]-y0)/z*200]);
+    const w = 20 + (Math.max(...X)-x0)/z*200, h = 20 + (Math.max(...Y)-y0)/z*200;
+    html += `<h3>Percorso</h3><svg viewBox="0 0 ${w.toFixed(0)} ${h.toFixed(0)}" style="max-height:240px" role="img" aria-label="Disegno del percorso"><polyline points="${P.map(p => p.map(v => v.toFixed(1)).join()).join(' ')}" fill="none" stroke="#1b1a1f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${P[0][0]}" cy="${P[0][1]}" r="5" fill="#8ac665"/><circle cx="${P.at(-1)[0]}" cy="${P.at(-1)[1]}" r="5" fill="#ea5a38"/></svg><p class="note"><i style="background:#8ac665"></i>Partenza <i style="background:#ea5a38"></i>Arrivo</p>`;
+  }
+  box.innerHTML = html;
+  if (path.length > 2) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'small'; b.textContent = 'Esporta per Strava (GPX)';
+    b.onclick = () => {
+      const pts = path.map(p => `<trkpt lat="${p.lat}" lon="${p.lon}"><time>${new Date(l.id + (p.t + PREP) * 1000).toISOString()}</time>${p.b ? `<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${p.b}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>` : ''}</trkpt>`).join('');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Trenta e dieci" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"><trk><name>Corsa</name><type>running</type><trkseg>${pts}</trkseg></trk></gpx>`], { type:'application/gpx+xml' }));
+      a.download = `corsa-${new Date(l.id).toISOString().slice(0,10)}.gpx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+    box.append(b);
+  }
 }
 // Salva ogni 10 secondi, così resta traccia anche se il telefono chiude l'app
 function saveRecord(at){
   if (!record) return;
   record.done = Math.min(record.planned, Math.max(0, Math.floor(at - PREP)));
   if (record.done < 30) return;
+  if (track.dist > 20) { record.dist = Math.round(track.dist); record.distTime = Math.round(track.time); }
+  if (detail) { detail.splits = track.splits; detail.done = record.done; try { runsStore('readwrite')?.put(detail); } catch {} }
   logs = [...logs.filter(l => l.id !== record.id), record]; store.set('log', JSON.stringify(logs));
 }
 
@@ -648,6 +825,7 @@ function preview(){
   $('circuitBox').hidden = p.running; $('runBox').hidden = !p.running;
   document.querySelectorAll('[data-kind]').forEach(e => e.hidden = e.dataset.kind !== chosen('kind'));
   $('plan').textContent = `${p.text}, ${mmss(p.length)} in tutto.` + (p.running ? '' : ' Si chiude con un esercizio, non con una pausa.');
+  $('coachNote').textContent = { mo:'Ti carica e ti fa i complimenti.', es:'Consigli su postura, respiro e passo.', pr:'Poche parole, precise ed esigenti.' }[$('coach').value] + ' Con l\'età e l\'orologio ti dice se il battito è giusto per la tratta.';
   if (state === 'done') setState('idle');
   if (state === 'idle') {
     document.body.dataset.phase = 'idle'; showCount(p.tracts[0].len, p.tracts[0].len); $('level').style.transform = '';
@@ -657,7 +835,7 @@ function preview(){
 }
 /* Impostazioni e tratte personalizzate */
 const DURATIONS = [15,30,45,60,75,90,105,120,150,180,210,240,270,300,360,420,480,540,600,720,900,1200,1500,1800,2700,3600];
-const FIELDS = ['total','work','rest','runMin','warm','reps','fast','recover','cool','loops','motiv'];
+const FIELDS = ['total','work','rest','runMin','warm','reps','fast','recover','cool','loops','coach','talk','age'];
 const options = (v, none) => (none ? '<option value="0">Nessuno</option>' : '') + DURATIONS.map(d => `<option value="${d}"${d === v ? ' selected' : ''}>${d < 60 ? d + ' s' : mmss(d) + ' min'}</option>`).join('');
 let custom = [{ type:'steady', len:300 }, { type:'fast', len:120 }, { type:'recover', len:120 }, { type:'fast', len:60 }, { type:'recover', len:90 }, { type:'steady', len:300 }];
 document.querySelectorAll('.dur').forEach(e => e.innerHTML = options(+e.dataset.v, 'none' in e.dataset));
@@ -675,10 +853,12 @@ $('tracts').onchange = e => { const { i, f } = e.target.dataset; custom[i][f] = 
 $('tracts').onclick = e => { const i = e.target.dataset.del; if (i !== undefined && custom.length > 1) { custom.splice(i, 1); drawTracts(); save(); preview(); } };
 $('addTract').onclick = () => { custom.push({ type:custom.at(-1).type === 'fast' ? 'recover' : 'fast', len:60 }); drawTracts(); save(); preview(); };
 $('setup').addEventListener('input', preview);
-$('setup').addEventListener('change', e => { if (e.target.type === 'number') e.target.value = clamp(e.target.id); save(); preview(); });
+$('setup').addEventListener('change', e => { if (e.target.type === 'number' && (e.target.value || e.target.id !== 'age')) e.target.value = clamp(e.target.id); save(); preview(); });
+$('gps').checked = store.get('gps') !== '0';
+$('gps').addEventListener('change', () => store.set('gps', $('gps').checked ? '1' : '0'));
 drawTracts();
 function finish(){
-  saveRecord(run.end); record = null; drawLog();
+  saveRecord(run.end); record = detail = null; stopGps(); drawLog();
   endMix();
   document.body.dataset.phase = 'done'; $('count').textContent = '0'; $('phase').textContent = 'Finito'; $('next').textContent = ''; $('left').textContent = '0:00';
   setState('done');
@@ -687,11 +867,15 @@ function finish(){
 $('go').onclick = () => {
   audio.resume();
   if (state === 'running') { pausedAt = performance.now(); setState('paused'); $('phase').textContent = 'In pausa'; hush(); music(false); return; }
+  track.last = null; // in pausa il percorso non conta
   if (state === 'paused') t0 += performance.now() - pausedAt;
-  else { const p = makePlan(); run = build(p); record = { id:Date.now(), what:(p.running ? 'Corsa: ' : 'Circuito: ') + p.text.replace('Corsa continua', 'a tempo'), planned:p.length }; cueIndex = mixIndex = 0; current = null; t0 = performance.now(); }
+  else { const p = makePlan(); run = build(p); record = { id:Date.now(), what:(p.running ? 'Corsa: ' : 'Circuito: ') + p.text.replace('Corsa continua', 'a tempo'), planned:p.length, running:p.running };
+    detail = { id:record.id, tracts:run.phases.slice(1).map(x => ({ type:x.type, t:x.start - PREP, len:x.len })), samples:[], splits:[] };
+    turn = 0; highSince = 0; lastAlarm = -999; startGps();
+    for (const c of run.cues) if (c.text) [c.text].flat().forEach(w => ensure(w).catch(() => {})); cueIndex = mixIndex = 0; current = null; t0 = performance.now(); }
   setState('running'); music(true); unlockSecond(); tick();
 };
-$('stop').onclick = () => { saveRecord(((state === 'paused' ? pausedAt : performance.now()) - t0) / 1000); record = null; drawLog(); setState('idle'); endMix(); hush(); music(false); duck(false); preview(); };
+$('stop').onclick = () => { saveRecord(((state === 'paused' ? pausedAt : performance.now()) - t0) / 1000); record = detail = null; stopGps(); drawLog(); setState('idle'); endMix(); hush(); music(false); duck(false); preview(); };
 $('vol').oninput = () => { store.set('vol', $('vol').value); levels(); };
 $('mix').checked = store.get('mix') !== '0';
 const songUi = () => {
