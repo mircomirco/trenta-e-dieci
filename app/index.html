@@ -617,7 +617,8 @@ function setState(s){
 }
 /* ---------- Battito via Bluetooth (servizio standard "heart_rate") ---------- */
 let pulse = 0, pulseAt = -1e6, watch = null, since = 0, beatsGot = 0, retrying = false;
-const bpm = () => performance.now() - pulseAt < 6000 ? pulse : 0;
+const bpm = () => performance.now() - pulseAt < 12000 ? pulse : 0; // regge anche brevi cadute
+let kept = null, drops = 0; // "kept" tiene vivo il collegamento in memoria
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const inTime = (job, ms) => Promise.race([job, pause(ms).then(() => { throw new Error('tempo scaduto'); })]);
 const watchSays = t => $('watchNote').textContent = t;
@@ -633,7 +634,7 @@ function onPulse(e){
   const v = e.target.value, n = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1);
   beatsGot++;
   if (n < 30 || n > 240) return watchSays('Collegato, ma l\'orologio non legge il battito: stringi un po\' il cinturino.');
-  pulse = n; pulseAt = performance.now(); watchSays('Collegato: il battito arriva.'); showHeart();
+  pulse = n; pulseAt = performance.now(); if (drops < 3 || performance.now() - since > 20000) watchSays('Collegato: il battito arriva.'); showHeart();
   if (record && running() && clock() > PREP) { record.beats = (record.beats || 0) + n; record.reads = (record.reads || 0) + 1; record.max = Math.max(record.max || 0, n); }
 }
 async function listen(w){
@@ -641,15 +642,15 @@ async function listen(w){
   const c = await inTime(g.getPrimaryService('heart_rate').then(s => s.getCharacteristic('heart_rate_measurement')), 10000);
   c.removeEventListener('characteristicvaluechanged', onPulse); c.addEventListener('characteristicvaluechanged', onPulse);
   await inTime(c.startNotifications(), 10000);
-  since = performance.now(); beatsGot = 0; watchSays('Collegato, aspetto il battito…');
+  kept = { g, c }; since = performance.now(); beatsGot = 0; if (!bpm()) watchSays('Collegato, aspetto il battito…');
 }
-const HELP = 'Sull\'orologio lascia aperta la schermata della trasmissione, oppure avvia da lì un allenamento. Se cade ancora, chiudi Huawei Health sul telefono.';
+const HELP = 'Di solito è Huawei Health che si riprende l\'orologio: in Impostazioni, App, Huawei Health premi Termina (o Arresto forzato), poi riattiva la trasmissione sull\'orologio.';
 // Un solo ciclo alla volta: subito, poi a intervalli crescenti, finché l'orologio non torna (massimo 10 minuti)
 async function reconnect(w){
-  if (retrying) return; retrying = true; showHeart();
+  if (retrying) return; retrying = true; drops++; showHeart();
   const lasted = since ? Math.round((performance.now() - since) / 1000) : 0, got = beatsGot, start = performance.now();
-  for (let wait = 500; watch === w && performance.now() - start < 600000; wait = Math.min(wait * 2, 8000)) {
-    watchSays(`Collegamento caduto${lasted ? ` dopo ${lasted} s, ${plural(got, 'battito ricevuto', 'battiti ricevuti')}` : ''}. Mi ricollego… ${HELP}`);
+  for (let wait = 150; watch === w && performance.now() - start < 600000; wait = Math.min(wait * 2, 8000)) {
+    if (!bpm() || drops > 2) watchSays(`Caduta n. ${drops}${lasted ? `, dopo ${lasted} s e ${plural(got, 'battito', 'battiti')}` : ', prima del battito'}. Mi ricollego… ${HELP}`);
     await pause(wait); if (watch !== w) break;
     try { await listen(w); if (w.gatt.connected !== false) { retrying = false; showHeart(); return; } } catch { try { w.gatt.disconnect(); } catch {} }
   }
@@ -663,7 +664,7 @@ $('watch').onclick = async () => {
   let w;
   try { w = await navigator.bluetooth.requestDevice({ filters:[{ services:['heart_rate'] }, { namePrefix:'HUAWEI' }], optionalServices:['heart_rate'] }); }
   catch (e) { return watchSays(e.name === 'NotFoundError' ? 'Nessun orologio scelto. Se non compare, attiva la trasmissione del battito e controlla il Bluetooth.' : 'Il telefono non permette il Bluetooth: ' + e.message); }
-  watch = w; since = 0; $('watch').textContent = 'Scollega l\'orologio'; watchSays('Mi collego…'); showHeart();
+  watch = w; since = 0; drops = 0; pulseAt = -1e6; $('watch').textContent = 'Scollega l\'orologio'; watchSays('Mi collego…'); showHeart();
   if (!w.heard) { w.heard = true; w.addEventListener('gattserverdisconnected', () => watch === w && reconnect(w)); }
   try { await listen(w); } catch { if (watch === w) reconnect(w); }
 };
