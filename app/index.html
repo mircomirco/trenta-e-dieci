@@ -150,11 +150,23 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
     </fieldset>
     <p id="track" hidden></p>
     <div class="video" id="video"><div class="deck"><div></div></div><div class="deck"><div></div></div></div>
-    <div class="extra"><label class="check"><input type="checkbox" id="mix" checked>Mixa le canzoni a ogni cambio</label>
+    <div class="extra"><label class="check"><input type="checkbox" id="mix" checked>Mixa le canzoni</label>
+    <label id="songBox" style="margin-bottom:8px">Quanto dura ogni canzone<select id="songLen"><option value="0">Fino al prossimo cambio</option><option value="30">30 secondi</option><option value="60">1 minuto</option><option value="90">1 minuto e mezzo</option><option value="120">2 minuti</option><option value="150">2 minuti e mezzo</option><option value="180">3 minuti</option><option value="-1">Tutta la canzone</option></select></label>
+    <p class="note" id="songNote" style="margin:0 0 12px"></p>
     <label class="check"><input type="checkbox" id="shuffle">Ordine casuale</label>
     <p class="note" id="mixNote" style="margin:0 0 12px" hidden>Con un brano solo non c'è niente da mixare: aggiungine altri.</p></div>
     <label>Volume musica<input type="range" id="vol" min="0" max="100" value="70"></label>
     <p class="note">Il volume si abbassa da solo mentre parla la voce.</p>
+  </section>
+  <section class="extra">
+    <h2>Battito dall'orologio</h2>
+    <button type="button" class="small" id="watch">Collega l'orologio</button>
+    <p class="note" id="watchNote" role="status" style="margin:0">Sul Huawei attiva prima la trasmissione del battito: Impostazioni, poi Trasmissioni dati FC.</p>
+  </section>
+  <section class="extra">
+    <h2>Registro</h2>
+    <p id="logSum" style="margin:0 0 8px"></p>
+    <ul class="files" id="logList"></ul>
   </section>
   <section class="extra" id="installBox" hidden><button class="main" id="install">Installa l'app</button><p class="note">La trovi tra le app del telefono e si apre a schermo intero, anche senza rete.</p></section>
   <section class="extra"><button id="testVoice">Prova la voce</button><p class="note" id="voiceNote" hidden>Non riesco a caricare la voce. Ricarica la pagina.</p></section>
@@ -461,6 +473,22 @@ function makePlan(){
   return { tracts, text, length:tracts.reduce((s,t) => s + t.len, 0), running:chosen('activity') === 'run' };
 }
 function shuffled(a){ a = [...a]; for (let i=a.length-1; i>0; i--) { const j = Math.random()*(i+1)|0; [a[i],a[j]] = [a[j],a[i]]; } return a; }
+// Sceglie quando cambiare canzone. Il circuito usa la pausa più vicina alla durata voluta;
+// la corsa usa un cambio di tratta se è entro 25 secondi, altrimenti il momento esatto
+function songChanges(all, total, running){
+  const len = +$('songLen').value;
+  if (len === 0) return all;
+  if (len < 0) return [];
+  const out = []; let from = PREP, goal = PREP;
+  for (;;) {
+    // obiettivi a distanza fissa: la durata media resta quella scelta anche spostando i cambi
+    do goal += len; while (goal <= from + 10);
+    const near = all.filter(m => m.end > from + 10).sort((a,b) => Math.abs(a.end - goal) - Math.abs(b.end - goal))[0];
+    let m = near && (!running || Math.abs(near.end - goal) <= 25) ? near : running ? { t:goal - 10, end:goal } : null;
+    if (!m || m.end > total - 10) return out;
+    out.push(m); from = m.end;
+  }
+}
 function build(plan){
   const phases = [], cues = [], mixes = []; let t = 0;
   for (const p of [{ type:'prep', len:PREP, info:plan.tracts[0].info }, ...plan.tracts]) { phases.push({ ...p, start:t }); t += p.len; }
@@ -492,7 +520,7 @@ function build(plan){
     cues.push(...extra);
   }
   cues.sort((a,b) => a.t - b.t);
-  return { phases, cues, mixes, end:t };
+  return { phases, cues, mixes:songChanges(mixes, t, plan.running), end:t };
 }
 let run = null, current = null, t0 = 0, pausedAt = 0, state = 'idle', cueIndex = 0, lock;
 let mixIndex = 0;
@@ -509,6 +537,7 @@ function tick(){
   // musica bassa finché la voce parla
   duck(run.cues.some(c => now > c.t - .3 && now < c.t + (clips[c.text]?.duration || 0) + .6));
   if (now >= run.end) return finish();
+  if (record && now - PREP - (record.done || 0) >= 10) saveRecord(now);
   const p = run.phases.find(p => now < p.start + p.len), left = p.start + p.len - now;
   document.body.dataset.phase = p.type;
   current = p;
@@ -522,7 +551,7 @@ function tick(){
   if (mix) levels();
   showCount(Math.ceil(left), p.len);
   const after = run.phases[run.phases.indexOf(p) + 1];
-  $('next').textContent = after ? `Poi: ${NAMES[after.type]} ${span(after.len)}` : '';
+  $('next').textContent = [after && `Poi: ${NAMES[after.type]} ${span(after.len)}`, bpm() && `♥ ${bpm()}`].filter(Boolean).join('  ·  ');
   $('level').style.transform = `scaleY(${left / p.len})`;
   if ($('phase').textContent !== NAMES[p.type]) $('phase').textContent = NAMES[p.type];
   $('round').textContent = p.info;
@@ -551,6 +580,69 @@ function setState(s){
   if (s === 'running') scrollTo(0, 0);
   keepAwake(s === 'running');
 }
+/* ---------- Battito via Bluetooth (servizio standard "heart_rate") ---------- */
+let pulse = 0, pulseAt = 0, watch = null;
+const bpm = () => performance.now() - pulseAt < 6000 ? pulse : 0;
+const watchSays = t => $('watchNote').textContent = t;
+function onPulse(e){
+  const v = e.target.value, n = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1);
+  if (n < 30 || n > 240) return; // sensore non a contatto
+  pulse = n; pulseAt = performance.now(); watchSays(`Collegato: ${n} battiti al minuto`);
+  if (record && running() && clock() > PREP) { record.beats = (record.beats || 0) + n; record.reads = (record.reads || 0) + 1; record.max = Math.max(record.max || 0, n); }
+}
+async function listen(){
+  const g = await watch.gatt.connect(), c = await (await g.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+  c.addEventListener('characteristicvaluechanged', onPulse); await c.startNotifications();
+  $('watch').textContent = 'Scollega l\'orologio'; watchSays('Collegato, aspetto il battito…');
+}
+async function again(tries = 10){ // se il segnale cade, riprova per circa un minuto
+  for (const w = watch; tries-- && watch === w && w;) {
+    watchSays('Segnale perso, riprovo…'); await new Promise(r => setTimeout(r, 6000));
+    if (watch !== w) return;
+    try { return await listen(); } catch {}
+  }
+  if (watch) { watch = null; $('watch').textContent = 'Collega l\'orologio'; watchSays('Orologio scollegato. Controlla che stia trasmettendo il battito.'); }
+}
+$('watch').onclick = async () => {
+  if (watch) { const w = watch; watch = null; w.gatt.disconnect(); $('watch').textContent = 'Collega l\'orologio'; return watchSays('Orologio scollegato.'); }
+  if (!navigator.bluetooth) return watchSays('Questo browser non può usare il Bluetooth. Apri l\'app in Chrome su Android, dall\'indirizzo online.');
+  try {
+    const w = await navigator.bluetooth.requestDevice({ filters:[{ services:['heart_rate'] }, { namePrefix:'HUAWEI' }], optionalServices:['heart_rate'] });
+    watch = w; watchSays('Mi collego…');
+    await listen(); w.addEventListener('gattserverdisconnected', () => watch === w && again());
+  } catch (e) {
+    watch = null;
+    watchSays(e.name === 'NotFoundError' ? 'Nessun orologio scelto. Se non compare, controlla che la trasmissione del battito e il Bluetooth siano attivi.' : 'Collegamento non riuscito. Attiva la trasmissione del battito sull\'orologio e riprova.');
+  }
+};
+
+/* ---------- Registro ---------- */
+let record = null, logs = [];
+try { logs = JSON.parse(store.get('log')) || []; } catch {}
+const long = s => s >= 3600 ? `${Math.floor(s/3600)} h ${Math.round(s%3600/60)} min` : mmss(s);
+function drawLog(){
+  const monday = new Date(); monday.setHours(0,0,0,0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  const week = logs.filter(l => l.id >= +monday);
+  $('logSum').textContent = logs.length ? `Questa settimana: ${plural(week.length, 'allenamento', 'allenamenti')}, ${long(week.reduce((s,l) => s + l.done, 0))}` : 'Qui trovi gli allenamenti fatti, salvati solo su questo dispositivo.';
+  $('logList').replaceChildren(...[...logs].reverse().map(l => {
+    const li = document.createElement('li'), t = document.createElement('span'), del = document.createElement('button');
+    const when = new Date(l.id).toLocaleString('it-IT', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+    t.style.whiteSpace = 'normal'; t.style.padding = '8px 0';
+    t.append(when, document.createElement('br'), `${l.what}, ${mmss(l.done)}${l.done < l.planned ? ' di ' + mmss(l.planned) : ''}`);
+    if (l.reads) t.append(document.createElement('br'), `Battito medio ${Math.round(l.beats / l.reads)}, massimo ${l.max}`);
+    del.type = 'button'; del.textContent = '×'; del.ariaLabel = 'Togli dal registro ' + when;
+    del.onclick = () => { logs = logs.filter(x => x !== l); store.set('log', JSON.stringify(logs)); drawLog(); };
+    li.append(t, del); return li;
+  }));
+}
+// Salva ogni 10 secondi, così resta traccia anche se il telefono chiude l'app
+function saveRecord(at){
+  if (!record) return;
+  record.done = Math.min(record.planned, Math.max(0, Math.floor(at - PREP)));
+  if (record.done < 30) return;
+  logs = [...logs.filter(l => l.id !== record.id), record]; store.set('log', JSON.stringify(logs));
+}
+
 function preview(){
   const p = makePlan();
   $('circuitBox').hidden = p.running; $('runBox').hidden = !p.running;
@@ -586,6 +678,7 @@ $('setup').addEventListener('input', preview);
 $('setup').addEventListener('change', e => { if (e.target.type === 'number') e.target.value = clamp(e.target.id); save(); preview(); });
 drawTracts();
 function finish(){
+  saveRecord(run.end); record = null; drawLog();
   endMix();
   document.body.dataset.phase = 'done'; $('count').textContent = '0'; $('phase').textContent = 'Finito'; $('next').textContent = ''; $('left').textContent = '0:00';
   setState('done');
@@ -595,18 +688,26 @@ $('go').onclick = () => {
   audio.resume();
   if (state === 'running') { pausedAt = performance.now(); setState('paused'); $('phase').textContent = 'In pausa'; hush(); music(false); return; }
   if (state === 'paused') t0 += performance.now() - pausedAt;
-  else { run = build(makePlan()); cueIndex = mixIndex = 0; current = null; t0 = performance.now(); }
+  else { const p = makePlan(); run = build(p); record = { id:Date.now(), what:(p.running ? 'Corsa: ' : 'Circuito: ') + p.text.replace('Corsa continua', 'a tempo'), planned:p.length }; cueIndex = mixIndex = 0; current = null; t0 = performance.now(); }
   setState('running'); music(true); unlockSecond(); tick();
 };
-$('stop').onclick = () => { setState('idle'); endMix(); hush(); music(false); duck(false); preview(); };
+$('stop').onclick = () => { saveRecord(((state === 'paused' ? pausedAt : performance.now()) - t0) / 1000); record = null; drawLog(); setState('idle'); endMix(); hush(); music(false); duck(false); preview(); };
 $('vol').oninput = () => { store.set('vol', $('vol').value); levels(); };
 $('mix').checked = store.get('mix') !== '0';
-$('mix').onchange = () => store.set('mix', $('mix').checked ? '1' : '0');
+const songUi = () => {
+  $('songBox').hidden = !$('mix').checked;
+  $('songNote').hidden = !$('mix').checked || +$('songLen').value <= 0;
+  $('songNote').textContent = chosen('activity') === 'circuit' ? 'Il cambio cade nella pausa più vicina, mai durante l\'esercizio: la durata è quindi una media.' : 'Se c\'è un cambio di tratta vicino, la canzone cambia lì.';
+};
+$('mix').onchange = () => { store.set('mix', $('mix').checked ? '1' : '0'); songUi(); };
+$('songLen').value = store.get('songLen') ?? '0';
+$('songLen').onchange = () => { store.set('songLen', $('songLen').value); songUi(); };
+$('setup').addEventListener('change', songUi); songUi();
 $('shuffle').checked = store.get('shuffle') === '1';
 $('shuffle').onchange = () => { store.set('shuffle', $('shuffle').checked ? '1' : '0'); if (!running()) loadMusic(); };
 $('musicForm').onsubmit = e => { e.preventDefault(); loadMusic(); };
 $('testVoice').onclick = () => { audio.resume(); duck(true); ['tre','due','uno','ricomincia'].forEach((w,i) => setTimeout(say, i*1000, w)); setTimeout(() => !running() && duck(false), 5000); };
-preview();
+preview(); drawLog();
 if (store.get('source') === 'files' && !given) { document.querySelector('input[name=source][value=files]').checked = true; setSource('files'); }
 // Chrome avvisa quando l'app si può installare: solo allora compare il pulsante
 let installer;
