@@ -6,6 +6,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icona.svg">
+<link rel="apple-touch-icon" href="icona-180.png">
 <meta name="theme-color" content="#1b1a1f">
 <title>Trenta e dieci</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -155,6 +156,7 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
     <label>Volume musica<input type="range" id="vol" min="0" max="100" value="70"></label>
     <p class="note">Il volume si abbassa da solo mentre parla la voce.</p>
   </section>
+  <section class="extra" id="installBox" hidden><button class="main" id="install">Installa l'app</button><p class="note">La trovi tra le app del telefono e si apre a schermo intero, anche senza rete.</p></section>
   <section class="extra"><button id="testVoice">Prova la voce</button><p class="note" id="voiceNote" hidden>Non riesco a caricare la voce. Ricarica la pagina.</p></section>
 </aside>
 <script>
@@ -606,6 +608,11 @@ $('musicForm').onsubmit = e => { e.preventDefault(); loadMusic(); };
 $('testVoice').onclick = () => { audio.resume(); duck(true); ['tre','due','uno','ricomincia'].forEach((w,i) => setTimeout(say, i*1000, w)); setTimeout(() => !running() && duck(false), 5000); };
 preview();
 if (store.get('source') === 'files' && !given) { document.querySelector('input[name=source][value=files]').checked = true; setSource('files'); }
+// Chrome avvisa quando l'app si può installare: solo allora compare il pulsante
+let installer;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; $('installBox').hidden = false; });
+addEventListener('appinstalled', () => $('installBox').hidden = true);
+$('install').onclick = async () => { if (!installer) return; installer.prompt(); await installer.userChoice; installer = null; $('installBox').hidden = true; };
 navigator.serviceWorker?.register('sw.js').catch(() => {});
 </script>
 </body>

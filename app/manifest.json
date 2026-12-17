@@ -1,1 +1,43 @@
-{"name":"Trenta e dieci","short_name":"Allenamento","lang":"it","start_url":"./","scope":"./","display":"standalone","background_color":"#f6f4f1","theme_color":"#1b1a1f","icons":[{"src":"icona.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{
+ "id": "./",
+ "name": "Trenta e dieci",
+ "short_name": "Allenamento",
+ "description": "Timer per circuito e corsa con musica e voce",
+ "lang": "it",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#d9d4cc",
+ "theme_color": "#1b1a1f",
+ "categories": [
+  "fitness",
+  "health"
+ ],
+ "icons": [
+  {
+   "src": "icona-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icona-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icona-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icona-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
