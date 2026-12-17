@@ -247,7 +247,7 @@ function startMix(end){
   endMix();
   const n = nextPos(pos); if (n < 0 || n === pos) return;
   if (IOS) { pos = n; decks[active].yt.loadVideoById(ids[n]); return; }
-  mix = { next:n, from:null, end };
+  mix = { next:n, from:null, end, asked:clock() };
   setVol(decks[1-active], 0); decks[1-active].yt.loadVideoById(ids[n]);
 }
 // Chiude il mix: se il brano nuovo è partito diventa quello attivo
@@ -267,8 +267,16 @@ function music(play){
   levels(); decks[active].yt.playVideo(); if (mix) decks[1-active].yt.playVideo();
   hintTimer = setTimeout(() => { if (running() && !mix && ![1,3].includes(decks[active].yt.getPlayerState())) message('La musica non è partita da sola: tocca Play sul video.'); }, 5000);
 }
+// I browser dei telefoni fanno partire un lettore solo dopo un tocco: su "Inizia" li avvio entrambi, il secondo muto
+let unlocked = false, unlocking = false;
+function unlockSecond(){
+  const d = decks[1-active];
+  if (unlocked || unlocking || !ready || !d || ids.length < 2 || !$('mix').checked) return;
+  unlocking = true; setVol(d, 0); d.yt.playVideo();
+}
 function onState(i, s){
   const d = decks[i];
+  if (s === 1 && unlocking && i !== active && !mix) { unlocking = false; unlocked = true; d.yt.pauseVideo(); return; }
   if (s === 5 && resolving?.deck === i) resolving.cued = true;
   if (s === 1) {
     message(''); d.vol = null;
@@ -390,6 +398,10 @@ function tick(){
   current = p;
   while (run.mixes[mixIndex]?.t <= now) { const m = run.mixes[mixIndex++]; if (now < m.end - 1) startMix(m.end); }
   if (p.type !== 'prep') mixSongEnd(now);
+  // Se il browser non lascia partire il secondo lettore, cambia brano su quello che già suona
+  if (mix && mix.from === null && now - mix.asked > 4 && (now > mix.end || decks[1-active].yt.getPlayerState() !== 3)) {
+    const n = mix.next; mix = null; decks[1-active].yt.stopVideo(); pos = n; decks[active].yt.loadVideoById(ids[n]); levels();
+  }
   if (mix) levels();
   showCount(Math.ceil(left), p.len);
   const after = run.phases[run.phases.indexOf(p) + 1];
@@ -467,7 +479,7 @@ $('go').onclick = () => {
   if (state === 'running') { pausedAt = performance.now(); setState('paused'); $('phase').textContent = 'In pausa'; hush(); music(false); return; }
   if (state === 'paused') t0 += performance.now() - pausedAt;
   else { run = build(makePlan()); cueIndex = mixIndex = 0; current = null; t0 = performance.now(); }
-  setState('running'); music(true); tick();
+  setState('running'); music(true); unlockSecond(); tick();
 };
 $('stop').onclick = () => { setState('idle'); endMix(); hush(); music(false); duck(false); preview(); };
 $('vol').oninput = () => { store.set('vol', $('vol').value); levels(); };
