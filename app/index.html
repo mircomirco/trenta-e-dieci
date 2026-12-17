@@ -85,6 +85,9 @@ fieldset:disabled{opacity:.5}
 .check{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}
 .check input{width:22px;height:22px;margin:0;accent-color:var(--ink);flex:none}
 input[type=range]{width:100%;accent-color:var(--ink);height:28px}
+#prefs{display:flex;flex-direction:column;gap:28px}
+#tabs{margin:0}
+body.active #tabs{display:none}
 @media(max-width:820px){
  body{grid-template-columns:minmax(0,1fr)}
  .stage{min-height:62dvh;padding:20px}
@@ -112,7 +115,12 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
   <div class="buttons"><button class="main" id="go">Inizia</button><button id="stop" hidden>Termina</button></div>
 </main>
 <aside>
-  <fieldset id="setup">
+  <div class="seg" id="tabs" role="radiogroup" aria-label="Sezione">
+    <label><input type="radio" name="tab" value="train" checked><span>Allenati</span></label>
+    <label><input type="radio" name="tab" value="log"><span>Registro</span></label>
+    <label><input type="radio" name="tab" value="prefs"><span>Impostazioni</span></label>
+  </div>
+  <fieldset id="setup" data-tab="train">
     <h2>Allenamento</h2>
     <div class="seg" role="radiogroup" aria-label="Attività">
       <label><input type="radio" name="activity" value="circuit" checked><span>Circuito</span></label>
@@ -142,17 +150,11 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
         <button type="button" class="small" id="addTract">Aggiungi tratta</button>
         <label>Ripeti la sequenza (volte)<input type="number" id="loops" min="1" max="40" value="1"></label>
       </div>
-      <div class="row two" style="margin-top:12px">
-        <label>Coach<select id="coach"><option value="mo">Motivatore</option><option value="es">Esperto</option><option value="pr">Professionista</option></select></label>
-        <label>Quanto parla<select id="talk"><option value="0">Mai</option><option value="150">Poco</option><option value="75" selected>Normale</option><option value="40">Tanto</option></select></label>
-        <label>La tua età<input type="number" id="age" min="10" max="99" placeholder="Facoltativa"></label>
-      </div>
-      <p class="note" id="coachNote"></p>
-      <label class="check"><input type="checkbox" id="gps" checked>Registra percorso e distanza (GPS)</label>
+      <button type="button" class="small" id="coachLink" style="margin:12px 0 0"></button>
     </div>
     <p class="note" id="plan"></p>
   </fieldset>
-  <section>
+  <section data-tab="train">
     <h2>Musica</h2>
     <div class="seg extra" role="radiogroup" aria-label="Da dove viene la musica">
       <label><input type="radio" name="source" value="yt" checked><span>YouTube</span></label>
@@ -172,39 +174,77 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
     </fieldset>
     <p id="track" hidden></p>
     <div class="video" id="video"><div class="deck"><div></div></div><div class="deck"><div></div></div></div>
-    <div class="extra"><label class="check"><input type="checkbox" id="mix" checked>Mixa le canzoni</label>
-    <label id="songBox" style="margin-bottom:8px">Quanto dura ogni canzone<select id="songLen"><option value="0">Fino al prossimo cambio</option><option value="30">30 secondi</option><option value="60">1 minuto</option><option value="90">1 minuto e mezzo</option><option value="120">2 minuti</option><option value="150">2 minuti e mezzo</option><option value="180">3 minuti</option><option value="-1">Tutta la canzone</option></select></label>
-    <p class="note" id="songNote" style="margin:0 0 12px"></p>
-    <label class="check"><input type="checkbox" id="shuffle">Ordine casuale</label>
-    <p class="note" id="mixNote" style="margin:0 0 12px" hidden>Con un brano solo non c'è niente da mixare: aggiungine altri.</p></div>
     <label>Volume musica<input type="range" id="vol" min="0" max="100" value="70"></label>
-    <p class="note">Il volume si abbassa da solo mentre parla la voce.</p>
   </section>
-  <section class="extra">
+  <section class="extra" data-tab="train">
     <h2>Battito dall'orologio</h2>
-    <label>Quale orologio usi<select id="brand">
-      <option value="huawei">Huawei</option><option value="amazfit">Amazfit</option><option value="fitbit">Fitbit o Pixel Watch</option><option value="samsung">Samsung</option><option value="altro">Altro o fascia cardio</option>
-    </select></label>
-    <p class="note" id="brandNote"></p>
+    <p class="note" id="brandNote" style="margin:0 0 12px"></p>
     <button type="button" class="small" id="watch">Collega l'orologio</button>
     <p class="note" id="watchNote" role="status" style="margin:0"></p>
   </section>
-  <section class="extra">
+  <section class="extra" data-tab="log" hidden>
     <h2>Registro</h2>
     <p id="logSum" style="margin:0 0 8px"></p>
     <ul class="files" id="logList"></ul>
-    <p class="note">Ogni allenamento si salva da solo, anche se lo interrompi. Resta solo su questo telefono: ogni tanto salva una copia.</p>
+    <p class="note">Ogni allenamento si salva da solo, anche se lo interrompi. Resta solo su questo telefono: ogni tanto salva una copia dalle Impostazioni.</p>
+  </section>
+  <div id="prefs" data-tab="prefs" hidden>
+  <section>
+    <h2>Timer</h2>
+    <label>Tempo per prepararti<select id="prep"><option value="5" selected>5 secondi</option><option value="10">10 secondi</option><option value="15">15 secondi</option><option value="20">20 secondi</option><option value="30">30 secondi</option></select></label>
+    <label class="check"><input type="checkbox" id="count3" checked>Conta tre, due, uno</label>
+    <label class="check"><input type="checkbox" id="vibra">Vibra a ogni cambio</label>
+    <label class="check"><input type="checkbox" id="awake" checked>Tieni acceso lo schermo</label>
+  </section>
+  <section>
+    <h2>Voce</h2>
+    <label>Volume voce<input type="range" id="voiceVol" min="10" max="100" value="100"></label>
+    <label>Musica mentre parla la voce<select id="duckTo"><option value="1">Resta uguale</option><option value="0.5">Si abbassa un po&#39;</option><option value="0.25" selected>Si abbassa molto</option><option value="0.08">Quasi muta</option></select></label>
+    <button type="button" class="small" id="testVoice" style="margin-top:12px">Prova la voce</button>
+    <p class="note" id="voiceNote" hidden>Non riesco a caricare la voce. Ricarica la pagina.</p>
+  </section>
+  <section>
+    <h2>Corsa e coach</h2>
+      <div class="row two">
+        <label>Coach<select id="coach"><option value="mo">Motivatore</option><option value="es">Esperto</option><option value="pr">Professionista</option></select></label>
+        <label>Quanto parla<select id="talk"><option value="0">Mai</option><option value="150">Poco</option><option value="75" selected>Normale</option><option value="40">Tanto</option></select></label>
+        <label>La tua età<input type="number" id="age" min="10" max="99" placeholder="Facoltativa"></label>
+        <label>Battito massimo<input type="number" id="maxHr" min="120" max="230" placeholder="Se lo conosci"></label>
+      </div>
+      <p class="note" id="coachNote"></p>
+    <label class="check"><input type="checkbox" id="sayKm" checked>Annuncia ogni chilometro</label>
+    <label class="check"><input type="checkbox" id="sayBeat" checked>Dice il battito</label>
+      <label class="check"><input type="checkbox" id="gps" checked>Registra percorso e distanza (GPS)</label>
+    <p class="note">Se il battito resta troppo alto l'avviso c'è sempre.</p>
+  </section>
+  <section>
+    <h2>Canzoni</h2>
+    <label class="check"><input type="checkbox" id="mix" checked>Mixa le canzoni</label>
+    <label id="songBox" style="margin-bottom:8px">Quanto dura ogni canzone<select id="songLen"><option value="0">Fino al prossimo cambio</option><option value="30">30 secondi</option><option value="60">1 minuto</option><option value="90">1 minuto e mezzo</option><option value="120">2 minuti</option><option value="150">2 minuti e mezzo</option><option value="180">3 minuti</option><option value="-1">Tutta la canzone</option></select></label>
+    <p class="note" id="songNote" style="margin:0 0 12px"></p>
+    <label class="check"><input type="checkbox" id="shuffle">Ordine casuale</label>
+    <p class="note" id="mixNote" style="margin:0 0 12px" hidden>Con un brano solo non c'è niente da mixare: aggiungine altri.</p>
+  </section>
+  <section>
+    <h2>Orologio</h2>
+    <label>Quale orologio usi<select id="brand">
+      <option value="huawei">Huawei</option><option value="amazfit">Amazfit</option><option value="fitbit">Fitbit o Pixel Watch</option><option value="samsung">Samsung</option><option value="altro">Altro o fascia cardio</option>
+    </select></label>
+  </section>
+  <section>
+    <h2>Dati</h2>
     <button type="button" class="small" id="backup">Salva una copia</button>
     <button type="button" class="small" id="restore">Ripristina una copia</button>
     <input type="file" id="restoreFile" accept=".json,application/json" hidden>
     <p class="note" id="backupNote" role="status" style="margin:0"></p>
+    <button type="button" class="small" id="reset" style="margin-top:12px">Torna alle impostazioni iniziali</button>
   </section>
   <section class="extra" id="installBox" hidden><button class="main" id="install">Installa l'app</button><p class="note">La trovi tra le app del telefono e si apre a schermo intero, anche senza rete.</p></section>
-  <section class="extra"><button id="testVoice">Prova la voce</button><p class="note" id="voiceNote" hidden>Non riesco a caricare la voce. Ricarica la pagina.</p></section>
+  </div>
 </aside>
 <script>
 const $ = id => document.getElementById(id);
-const PREP = 5;
+let PREP = 5; // secondi di preparazione, si scelgono nelle Impostazioni
 const PLAYLIST = 'PLi-zRpQCWwzDWH1ecF_dPsobh80Y451oQ'; // playlist iniziale
 const DEMO = ['TW9d8vYrVFQ','3nQNiWdeH2Q','J2X5mJ3HDYE','K4DyBUG242c'];
 const store = { get:k=>{try{return localStorage.getItem(k)}catch{return null}}, set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}} };
@@ -216,6 +256,7 @@ if (given || store.get('url') === null) $('url').value = 'https://music.youtube.
 /* ---------- Voce ---------- */
 // File registrati: stesso suono e stesso ritardo (minimo) su ogni dispositivo
 const audio = new (window.AudioContext || window.webkitAudioContext)();
+const speaker = audio.createGain(); speaker.connect(audio.destination);
 const clips = {}, loading = {}; let sources = [], talkUntil = 0;
 const WAV = ['tre','due','uno','via','ricomincia','finito','veloce','recupera','costante','defatica','meta','cinque','ultimo'];
 const ensure = w => loading[w] ||= fetch(`voce/${w}.${WAV.includes(w) ? 'wav' : 'm4a'}`).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); })
@@ -223,7 +264,7 @@ const ensure = w => loading[w] ||= fetch(`voce/${w}.${WAV.includes(w) ? 'wav' : 
 for (const w of WAV) ensure(w).catch(() => $('voiceNote').hidden = false);
 function playClips(words, at){
   for (const w of words) {
-    const s = audio.createBufferSource(); s.buffer = clips[w]; s.connect(audio.destination); s.start(at);
+    const s = audio.createBufferSource(); s.buffer = clips[w]; s.connect(speaker); s.start(at);
     sources.push(s); s.onended = () => sources = sources.filter(x => x !== s);
     at += clips[w].duration + .06;
   }
@@ -309,7 +350,7 @@ async function loadMusic(){
 function setVol(d, v){ v = Math.round(v); if (d && d.vol !== v) { d.vol = v; d.yt.setVolume(v); } }
 function levels(){
   if (!ready) return;
-  const base = $('vol').value * (ducked ? .25 : 1);
+  const base = $('vol').value * (ducked ? +$('duckTo').value : 1);
   let k = 0;
   if (mix && mix.from !== null) k = Math.min(1, Math.max(0, (clock() - mix.from) / (mix.to - mix.from)));
   // curva a potenza costante: a metà mix il volume complessivo non cala
@@ -541,7 +582,7 @@ function build(plan){
   for (const p of [{ type:'prep', len:PREP, info:plan.tracts[0].info }, ...plan.tracts]) { phases.push({ ...p, start:t }); t += p.len; }
   phases.forEach((p, i) => {
     const end = p.start + p.len, next = phases[i+1];
-    ['tre','due','uno'].forEach((w,k) => cues.push({ t:end-3+k, text:w }));
+    if ($('count3').checked) ['tre','due','uno'].forEach((w,k) => cues.push({ t:end-3+k, text:w }));
     const word = !next ? (plan.running && +$('talk').value ? ['finito', $('coach').value + '-fine-1'] : 'finito') : i === 0 ? 'via' : ANNOUNCE[next.type];
     if (word) cues.push({ t:end, text:word });
     // Il mix finisce insieme alla tratta; nel circuito occupa la pausa e mai l'esercizio
@@ -582,6 +623,7 @@ function tick(){
   if (record && now - PREP - (record.done || 0) >= 10) saveRecord(now);
   const p = run.phases.find(p => now < p.start + p.len), left = p.start + p.len - now;
   document.body.dataset.phase = p.type;
+  if (current && current !== p && $('vibra').checked) navigator.vibrate?.(p.type === 'rest' || p.type === 'recover' ? [200,120,200] : 500);
   current = p;
   while (run.mixes[mixIndex]?.t <= now) { const m = run.mixes[mixIndex++]; if (now < m.end - 1) startMix(m.end); }
   if (p.type !== 'prep') { mixSongEnd(now); follow(now, p); }
@@ -612,7 +654,7 @@ function mixSongEnd(now){
   if (m && m.t < now + 12) { mixIndex++; startMix(m.end); } else startMix(now + rest);
 }
 async function keepAwake(on){
-  try { if (on) lock = await navigator.wakeLock?.request('screen'); else { await lock?.release(); lock = null; } } catch {}
+  try { if (on && $('awake').checked) lock = await navigator.wakeLock?.request('screen'); else { await lock?.release(); lock = null; } } catch {}
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && running()) keepAwake(true); });
 function setState(s){
@@ -621,7 +663,7 @@ function setState(s){
   $('stop').hidden = !(s === 'running' || s === 'paused');
   $('setup').disabled = $('filesBox').disabled = !$('stop').hidden;
   document.body.classList.toggle('active', !$('stop').hidden);
-  if (s === 'running') scrollTo(0, 0);
+  if (s === 'running') { showTab('train'); scrollTo(0, 0); }
   keepAwake(s === 'running');
 }
 /* ---------- Battito via Bluetooth (servizio standard "heart_rate") ---------- */
@@ -695,13 +737,13 @@ function phrase(group){
   if (!bags[key]?.length) bags[key] = shuffled(Array.from({ length:PHRASES[$('coach').value][group] }, (_, i) => `${key}-${i+1}`));
   return bags[key].pop();
 }
-const maxPulse = () => +$('age').value ? 208 - .7 * clamp('age') : 0; // stima di Tanaka
+const maxPulse = () => +$('maxHr').value ? clamp('maxHr') : +$('age').value ? 208 - .7 * clamp('age') : 0; // stima di Tanaka
 const ZONES = { warm:[.5,.72], cool:[0,.72], recover:[0,.78], steady:[.65,.82], fast:[.78,.95] };
 const minutes = m => m === 1 ? ['minuto1'] : ['n' + m, 'minuti'];
 const spokenPace = s => [...minutes(Math.floor(s/60)), ...(s % 60 > 1 ? ['e', 'n' + s % 60, 'secondi'] : [])];
 // A turno: consiglio, battito con giudizio sulla tratta, consiglio, passo medio
 function coachSays(p, now){
-  const k = turn++ % 4, beat = bpm(), avg = track.dist > 300 ? Math.round(track.time / track.dist * 1000) : 0;
+  const k = turn++ % 4, beat = $('sayBeat').checked ? bpm() : 0, avg = track.dist > 300 ? Math.round(track.time / track.dist * 1000) : 0;
   if (k % 2 === 1 && beat && !(k === 3 && avg)) {
     const share = beat / maxPulse(), [lo, hi] = ZONES[p.type];
     if (!maxPulse()) return say(['battito', 'n' + beat, phrase(p.type)]);
@@ -718,7 +760,7 @@ function follow(now, p){
   const kmDone = Math.floor(track.dist / 1000);
   if (kmDone > track.said && quiet(now, 7)) {
     track.said = kmDone; const split = track.splits[kmDone-1];
-    if (+$('talk').value) say(['chilometro', 'n' + kmDone, ...(split && split < 3600 ? ['intempo', ...spokenPace(split)] : [])]);
+    if ($('sayKm').checked) say(['chilometro', 'n' + kmDone, ...(split && split < 3600 ? ['intempo', ...spokenPace(split)] : [])]);
   }
   if (!maxPulse() || bpm() < maxPulse() * (p.type === 'fast' ? 1 : .96)) highSince = now;
   else if (now - highSince > 15 && now - lastAlarm > 150 && quiet(now, 5)) { lastAlarm = now; say('pericolo'); }
@@ -823,7 +865,7 @@ function drawRun(box, l, d){
   if (path.length > 2) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'small'; b.textContent = 'Esporta per Strava (GPX)';
     b.onclick = () => {
-      const pts = path.map(p => `<trkpt lat="${p.lat}" lon="${p.lon}"><time>${new Date(l.id + (p.t + PREP) * 1000).toISOString()}</time>${p.b ? `<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${p.b}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>` : ''}</trkpt>`).join('');
+      const pts = path.map(p => `<trkpt lat="${p.lat}" lon="${p.lon}"><time>${new Date(l.id + (p.t + (l.prep ?? 5)) * 1000).toISOString()}</time>${p.b ? `<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${p.b}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>` : ''}</trkpt>`).join('');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Trenta e dieci" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"><trk><name>Corsa</name><type>running</type><trkseg>${pts}</trkseg></trk></gpx>`], { type:'application/gpx+xml' }));
       a.download = `corsa-${new Date(l.id).toISOString().slice(0,10)}.gpx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     };
@@ -866,6 +908,8 @@ $('restoreFile').onchange = async e => {
 };
 
 function preview(){
+  PREP = +$('prep').value; speaker.gain.value = $('voiceVol').value / 100;
+  $('coachLink').textContent = `Coach: ${$('coach').selectedOptions[0].text} (cambia)`;
   const p = makePlan();
   $('circuitBox').hidden = p.running; $('runBox').hidden = !p.running;
   document.querySelectorAll('[data-kind]').forEach(e => e.hidden = e.dataset.kind !== chosen('kind'));
@@ -880,25 +924,40 @@ function preview(){
 }
 /* Impostazioni e tratte personalizzate */
 const DURATIONS = [15,30,45,60,75,90,105,120,150,180,210,240,270,300,360,420,480,540,600,720,900,1200,1500,1800,2700,3600];
-const FIELDS = ['total','work','rest','runMin','warm','reps','fast','recover','cool','loops','coach','talk','age'];
+const FIELDS = ['total','work','rest','runMin','warm','reps','fast','recover','cool','loops','coach','talk','age','maxHr','prep','duckTo','voiceVol'];
+const CHECKS = ['count3','vibra','awake','sayKm','sayBeat'];
 const options = (v, none) => (none ? '<option value="0">Nessuno</option>' : '') + DURATIONS.map(d => `<option value="${d}"${d === v ? ' selected' : ''}>${d < 60 ? d + ' s' : mmss(d) + ' min'}</option>`).join('');
 let custom = [{ type:'steady', len:300 }, { type:'fast', len:120 }, { type:'recover', len:120 }, { type:'fast', len:60 }, { type:'recover', len:90 }, { type:'steady', len:300 }];
 document.querySelectorAll('.dur').forEach(e => e.innerHTML = options(+e.dataset.v, 'none' in e.dataset));
 try {
   const c = JSON.parse(store.get('cfg')) || {};
   for (const id of FIELDS) if (c[id] !== undefined) $(id).value = c[id];
+  for (const id of CHECKS) if (id in c) $(id).checked = c[id];
   for (const n of ['activity','kind']) { const e = document.querySelector(`input[name=${n}][value="${c[n]}"]`); if (e) e.checked = true; }
   if (c.custom?.length) custom = c.custom.filter(t => NAMES[t.type] && DURATIONS.includes(t.len));
 } catch {}
-function save(){ store.set('cfg', JSON.stringify({ ...Object.fromEntries(FIELDS.map(id => [id, $(id).value])), activity:chosen('activity'), kind:chosen('kind'), custom })); }
+function save(){ store.set('cfg', JSON.stringify({ ...Object.fromEntries(FIELDS.map(id => [id, $(id).value])), ...Object.fromEntries(CHECKS.map(id => [id, $(id).checked])), activity:chosen('activity'), kind:chosen('kind'), custom })); }
 function drawTracts(){
   $('tracts').innerHTML = custom.map((t,i) => `<div class="tract"><select data-i="${i}" data-f="type" aria-label="Tipo tratta ${i+1}">${['steady','fast','recover','warm','cool'].map(k => `<option value="${k}"${k === t.type ? ' selected' : ''}>${NAMES[k]}</option>`).join('')}</select><select data-i="${i}" data-f="len" aria-label="Durata tratta ${i+1}">${options(t.len)}</select><button type="button" data-del="${i}" aria-label="Togli tratta ${i+1}"${custom.length === 1 ? ' disabled' : ''}>×</button></div>`).join('');
 }
 $('tracts').onchange = e => { const { i, f } = e.target.dataset; custom[i][f] = f === 'len' ? +e.target.value : e.target.value; };
 $('tracts').onclick = e => { const i = e.target.dataset.del; if (i !== undefined && custom.length > 1) { custom.splice(i, 1); drawTracts(); save(); preview(); } };
 $('addTract').onclick = () => { custom.push({ type:custom.at(-1).type === 'fast' ? 'recover' : 'fast', len:60 }); drawTracts(); save(); preview(); };
-$('setup').addEventListener('input', preview);
-$('setup').addEventListener('change', e => { if (e.target.type === 'number' && (e.target.value || e.target.id !== 'age')) e.target.value = clamp(e.target.id); save(); preview(); });
+for (const box of [$('setup'), $('prefs')]) {
+  box.addEventListener('input', preview);
+  box.addEventListener('change', e => { if (e.target.type === 'number' && (e.target.value || !['age','maxHr'].includes(e.target.id))) e.target.value = clamp(e.target.id); save(); preview(); });
+}
+function showTab(t){
+  document.querySelector(`input[name=tab][value=${t}]`).checked = true;
+  document.querySelectorAll('[data-tab]').forEach(e => e.hidden = e.dataset.tab !== t);
+}
+document.querySelectorAll('input[name=tab]').forEach(e => e.onchange = () => showTab(e.value));
+$('coachLink').onclick = () => { showTab('prefs'); $('coach').focus(); };
+$('reset').onclick = () => {
+  if (!confirm('Torno alle impostazioni iniziali? Si perdono anche le tratte che hai creato. Allenamenti, playlist e brani restano.')) return;
+  for (const k of ['cfg','mix','shuffle','songLen','gps','brand','vol']) try { localStorage.removeItem(k); } catch {}
+  location.reload();
+};
 $('gps').checked = store.get('gps') !== '0';
 $('gps').addEventListener('change', () => store.set('gps', $('gps').checked ? '1' : '0'));
 drawTracts();
@@ -914,7 +973,7 @@ $('go').onclick = () => {
   if (state === 'running') { pausedAt = performance.now(); setState('paused'); $('phase').textContent = 'In pausa'; hush(); music(false); return; }
   track.last = null; // in pausa il percorso non conta
   if (state === 'paused') t0 += performance.now() - pausedAt;
-  else { const p = makePlan(); run = build(p); record = { id:Date.now(), what:(p.running ? 'Corsa: ' : 'Circuito: ') + p.text.replace('Corsa continua', 'a tempo'), planned:p.length, running:p.running };
+  else { const p = makePlan(); run = build(p); record = { id:Date.now(), what:(p.running ? 'Corsa: ' : 'Circuito: ') + p.text.replace('Corsa continua', 'a tempo'), planned:p.length, running:p.running, prep:PREP };
     detail = { id:record.id, tracts:run.phases.slice(1).map(x => ({ type:x.type, t:x.start - PREP, len:x.len })), samples:[], splits:[] };
     turn = 0; highSince = 0; lastAlarm = -999; startGps();
     for (const c of run.cues) if (c.text) [c.text].flat().forEach(w => ensure(w).catch(() => {})); cueIndex = mixIndex = 0; current = null; t0 = performance.now(); }
