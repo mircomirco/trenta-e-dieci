@@ -182,13 +182,22 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
   </section>
   <section class="extra">
     <h2>Battito dall'orologio</h2>
+    <label>Quale orologio usi<select id="brand">
+      <option value="huawei">Huawei</option><option value="amazfit">Amazfit</option><option value="fitbit">Fitbit o Pixel Watch</option><option value="samsung">Samsung</option><option value="altro">Altro o fascia cardio</option>
+    </select></label>
+    <p class="note" id="brandNote"></p>
     <button type="button" class="small" id="watch">Collega l'orologio</button>
-    <p class="note" id="watchNote" role="status" style="margin:0">Sul Huawei attiva prima la trasmissione del battito: app Impostazioni, poi la voce sulla trasmissione dei dati FC (HR Data Broadcasts).</p>
+    <p class="note" id="watchNote" role="status" style="margin:0"></p>
   </section>
   <section class="extra">
     <h2>Registro</h2>
     <p id="logSum" style="margin:0 0 8px"></p>
     <ul class="files" id="logList"></ul>
+    <p class="note">Ogni allenamento si salva da solo, anche se lo interrompi. Resta solo su questo telefono: ogni tanto salva una copia.</p>
+    <button type="button" class="small" id="backup">Salva una copia</button>
+    <button type="button" class="small" id="restore">Ripristina una copia</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+    <p class="note" id="backupNote" role="status" style="margin:0"></p>
   </section>
   <section class="extra" id="installBox" hidden><button class="main" id="install">Installa l'app</button><p class="note">La trovi tra le app del telefono e si apre a schermo intero, anche senza rete.</p></section>
   <section class="extra"><button id="testVoice">Prova la voce</button><p class="note" id="voiceNote" hidden>Non riesco a caricare la voce. Ricarica la pagina.</p></section>
@@ -644,25 +653,35 @@ async function listen(w){
   await inTime(c.startNotifications(), 10000);
   kept = { g, c }; since = performance.now(); beatsGot = 0; if (!bpm()) watchSays('Collegato, aspetto il battito…');
 }
-const HELP = 'Di solito è Huawei Health che si riprende l\'orologio: in Impostazioni, App, Huawei Health premi Termina (o Arresto forzato), poi riattiva la trasmissione sull\'orologio.';
+const WATCHES = {
+  huawei:['Sull\'orologio: Impostazioni, poi la trasmissione dei dati FC (HR Data Broadcasts). Resta su quella schermata.', 'Di solito è Huawei Health che si riprende l\'orologio: togli per un po\' a Huawei Health il permesso Dispositivi nelle vicinanze, poi riattiva la trasmissione.'],
+  amazfit:['Nell\'app Zepp apri il tuo orologio e cerca la voce per trasmettere il battito (Heart Rate Push o simile). Su alcuni modelli è nelle impostazioni dell\'orologio.', 'Controlla che la trasmissione del battito sia ancora attiva.'],
+  fitbit:['Funziona con Charge 6: avvia un allenamento, scorri giù dal quadrante e tocca HR on Equipment (battito su attrezzi), poi collega entro 2 minuti. Su Pixel Watch 2 o più recente attiva la condivisione con gli attrezzi.', 'Riapri la condivisione del battito sull\'orologio.'],
+  samsung:['I Samsung non trasmettono il battito da soli: serve un\'app apposita sull\'orologio, da aprire prima di collegare.', 'Controlla che l\'app che trasmette il battito sia aperta sull\'orologio.'],
+  altro:['Attiva la trasmissione del battito via Bluetooth. Le fasce cardio basta indossarle.', 'Controlla che la trasmissione del battito sia ancora attiva.'],
+};
+const help = () => WATCHES[$('brand').value][1];
+const brandUi = () => $('brandNote').textContent = WATCHES[$('brand').value][0];
+$('brand').value = WATCHES[store.get('brand')] ? store.get('brand') : 'huawei'; brandUi();
+$('brand').onchange = () => { store.set('brand', $('brand').value); brandUi(); };
 // Un solo ciclo alla volta: subito, poi a intervalli crescenti, finché l'orologio non torna (massimo 10 minuti)
 async function reconnect(w){
   if (retrying) return; retrying = true; drops++; showHeart();
   const lasted = since ? Math.round((performance.now() - since) / 1000) : 0, got = beatsGot, start = performance.now();
   for (let wait = 150; watch === w && performance.now() - start < 600000; wait = Math.min(wait * 2, 8000)) {
-    if (!bpm() || drops > 2) watchSays(`Caduta n. ${drops}${lasted ? `, dopo ${lasted} s e ${plural(got, 'battito', 'battiti')}` : ', prima del battito'}. Mi ricollego… ${HELP}`);
+    if (!bpm() || drops > 2) watchSays(`Caduta n. ${drops}${lasted ? `, dopo ${lasted} s e ${plural(got, 'battito', 'battiti')}` : ', prima del battito'}. Mi ricollego… ${help()}`);
     await pause(wait); if (watch !== w) break;
     try { await listen(w); if (w.gatt.connected !== false) { retrying = false; showHeart(); return; } } catch { try { w.gatt.disconnect(); } catch {} }
   }
   retrying = false;
-  if (watch === w) dropWatch('Non riesco a ricollegarmi. ' + HELP);
+  if (watch === w) dropWatch('Non riesco a ricollegarmi. ' + help());
 }
 function dropWatch(text){ const w = watch; watch = null; try { w?.gatt.disconnect(); } catch {} $('watch').textContent = 'Collega l\'orologio'; watchSays(text); showHeart(); }
 $('watch').onclick = async () => {
   if (watch) return dropWatch('Orologio scollegato.');
   if (!navigator.bluetooth) return watchSays('Questo browser non può usare il Bluetooth. Apri l\'app in Chrome su Android, dall\'indirizzo online.');
   let w;
-  try { w = await navigator.bluetooth.requestDevice({ filters:[{ services:['heart_rate'] }, { namePrefix:'HUAWEI' }], optionalServices:['heart_rate'] }); }
+  try { w = await navigator.bluetooth.requestDevice({ filters:[{ services:['heart_rate'] }, ...['HUAWEI','Amazfit','Charge','Fitbit','Pixel Watch','Galaxy Watch'].map(namePrefix => ({ namePrefix }))], optionalServices:['heart_rate'] }); }
   catch (e) { return watchSays(e.name === 'NotFoundError' ? 'Nessun orologio scelto. Se non compare, attiva la trasmissione del battito e controlla il Bluetooth.' : 'Il telefono non permette il Bluetooth: ' + e.message); }
   watch = w; since = 0; drops = 0; pulseAt = -1e6; $('watch').textContent = 'Scollega l\'orologio'; watchSays('Mi collego…'); showHeart();
   if (!w.heard) { w.heard = true; w.addEventListener('gattserverdisconnected', () => watch === w && reconnect(w)); }
@@ -815,11 +834,36 @@ function drawRun(box, l, d){
 function saveRecord(at){
   if (!record) return;
   record.done = Math.min(record.planned, Math.max(0, Math.floor(at - PREP)));
-  if (record.done < 30) return;
+  if (record.done < 5) return; // solo i tocchi per sbaglio restano fuori
   if (track.dist > 20) { record.dist = Math.round(track.dist); record.distTime = Math.round(track.time); }
   if (detail) { detail.splits = track.splits; detail.done = record.done; try { runsStore('readwrite')?.put(detail); } catch {} }
   logs = [...logs.filter(l => l.id !== record.id), record]; store.set('log', JSON.stringify(logs));
 }
+
+// Android può chiudere l'app appena va in secondo piano: si salva subito
+const saveNow = () => { if (record) saveRecord(state === 'paused' ? (pausedAt - t0) / 1000 : clock()); };
+addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => document.hidden && saveNow());
+$('backup').onclick = async () => {
+  await runsReady; const runs = []; for (const l of logs) { const d = await readRun(l.id); if (d) runs.push(d); }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app:'trenta-e-dieci', logs, runs })], { type:'application/json' }));
+  a.download = `allenamenti-${new Date().toISOString().slice(0,10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  $('backupNote').textContent = `Copia preparata: ${plural(logs.length, 'allenamento', 'allenamenti')}.`;
+};
+$('restore').onclick = () => $('restoreFile').click();
+$('restoreFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const c = JSON.parse(await f.text()), num = v => Number.isFinite(v);
+    if (c.app !== 'trenta-e-dieci' || !Array.isArray(c.logs) || !Array.isArray(c.runs)) throw 0;
+    // il dettaglio finisce nell'HTML: si accettano solo numeri e tipi di tratta noti
+    const okRun = d => num(d.id) && num(d.done) && d.splits.every(num) && d.tracts.every(p => NAMES[p.type] && num(p.t) && num(p.len)) && d.samples.every(p => num(p.t) && [p.b, p.d, p.lat, p.lon].every(v => v == null || num(v)));
+    const fresh = c.logs.filter(l => num(l.id) && num(l.done) && num(l.planned) && !logs.some(x => x.id === l.id));
+    await runsReady; for (const d of c.runs) if (fresh.some(l => l.id === d.id) && okRun(d)) runsStore('readwrite')?.put(d);
+    logs = [...logs, ...fresh].sort((a, b) => a.id - b.id); store.set('log', JSON.stringify(logs)); drawLog();
+    $('backupNote').textContent = fresh.length ? `Aggiunti: ${plural(fresh.length, 'allenamento', 'allenamenti')}.` : 'Questi allenamenti ci sono già tutti.';
+  } catch { $('backupNote').textContent = 'Questo file non è una copia dei tuoi allenamenti.'; }
+};
 
 function preview(){
   const p = makePlan();
@@ -874,6 +918,7 @@ $('go').onclick = () => {
     detail = { id:record.id, tracts:run.phases.slice(1).map(x => ({ type:x.type, t:x.start - PREP, len:x.len })), samples:[], splits:[] };
     turn = 0; highSince = 0; lastAlarm = -999; startGps();
     for (const c of run.cues) if (c.text) [c.text].flat().forEach(w => ensure(w).catch(() => {})); cueIndex = mixIndex = 0; current = null; t0 = performance.now(); }
+  navigator.storage?.persist?.().catch(() => {}); // chiede a Chrome di non cancellare il registro
   setState('running'); music(true); unlockSecond(); tick();
 };
 $('stop').onclick = () => { saveRecord(((state === 'paused' ? pausedAt : performance.now()) - t0) / 1000); record = detail = null; stopGps(); drawLog(); setState('idle'); endMix(); hush(); music(false); duck(false); preview(); };
