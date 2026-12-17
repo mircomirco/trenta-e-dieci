@@ -40,6 +40,11 @@ select{font:inherit;width:100%;height:46px;padding:0 8px;margin-top:4px;border:1
 .tract{display:grid;grid-template-columns:1fr 1fr 46px;gap:8px;margin-bottom:8px}
 .tract select{margin:0}
 .tract button{min-height:46px;padding:0;border-width:1px;font-size:22px}
+.files{list-style:none;margin:0 0 12px;padding:0;max-height:260px;overflow:auto}
+.files li{display:flex;align-items:center;gap:8px;border-bottom:1px solid #d8d3cc}
+.files span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.files button{min-height:44px;min-width:44px;padding:0;border:0;font-size:22px}
+#track{font-weight:600;margin:0 0 12px}
 .small{min-height:46px;font-size:16px;border-width:1px;width:100%;margin-bottom:12px}
 .buttons{display:flex;gap:12px;justify-content:center}
 button{font:600 18px/1 Saira,system-ui,sans-serif;min-height:52px;padding:0 26px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
@@ -74,7 +79,7 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
  .top{font-size:18px}
  aside{padding:24px 20px}
  /* in allenamento restano solo timer e video, tutto in una schermata */
- body.active #setup,body.active #musicForm,body.active h2,body.active .extra{display:none}
+ body.active #setup,body.active #filesBox,body.active #musicForm,body.active h2,body.active .extra{display:none}
  body.active aside{padding:12px 20px;gap:0}
  body.active .video{margin:0 0 8px}
  body.active #msg{margin:0 0 8px}
@@ -126,15 +131,27 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px}
   </fieldset>
   <section>
     <h2>Musica</h2>
+    <div class="seg extra" role="radiogroup" aria-label="Da dove viene la musica">
+      <label><input type="radio" name="source" value="yt" checked><span>YouTube</span></label>
+      <label><input type="radio" name="source" value="files"><span>File sul telefono</span></label>
+    </div>
     <form class="link" id="musicForm">
       <label>Link di YouTube Music<input type="text" id="url" placeholder="Brano, album o playlist" autocomplete="off"></label>
       <button>Carica</button>
     </form>
     <p class="note" id="msg" role="status" hidden></p>
     <p class="note extra" id="queue"></p>
-    <div class="video"><div class="deck"><div></div></div><div class="deck"><div></div></div></div>
+    <fieldset id="filesBox" hidden>
+      <input type="file" id="pick" accept="audio/*" multiple hidden>
+      <button type="button" class="small" id="addFiles" style="margin-top:12px">Aggiungi brani</button>
+      <ul class="files" id="fileList"></ul>
+      <button type="button" class="small" id="clearFiles" hidden>Togli tutti dall'app</button>
+    </fieldset>
+    <p id="track" hidden></p>
+    <div class="video" id="video"><div class="deck"><div></div></div><div class="deck"><div></div></div></div>
     <div class="extra"><label class="check"><input type="checkbox" id="mix" checked>Mixa le canzoni a ogni cambio</label>
-    <p class="note" id="mixNote" style="margin:0 0 12px" hidden>Con un brano solo non c'è niente da mixare: carica una playlist.</p></div>
+    <label class="check"><input type="checkbox" id="shuffle">Ordine casuale</label>
+    <p class="note" id="mixNote" style="margin:0 0 12px" hidden>Con un brano solo non c'è niente da mixare: aggiungine altri.</p></div>
     <label>Volume musica<input type="range" id="vol" min="0" max="100" value="70"></label>
     <p class="note">Il volume si abbassa da solo mentre parla la voce.</p>
   </section>
@@ -170,7 +187,7 @@ function hush(){ sources.forEach(s => s.stop()); }
 // Due lettori ("piatti"): uno suona, l'altro tiene pronto il brano dopo.
 // Su iPhone/iPad il volume di YouTube non è regolabile: un solo lettore e cambio netto.
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const decks = []; let active = 0, ready = false, ducked = false, hintTimer;
+const ytDecks = []; let decks = ytDecks, source = 'yt', ytReady = false, active = 0, ready = false, ducked = false, hintTimer;
 let ids = [], pos = 0, bad = new Set(), resolving = null, mix = null;
 const clock = () => (performance.now() - t0) / 1000;
 function message(t){ $('msg').textContent = t; $('msg').hidden = !t; }
@@ -191,9 +208,11 @@ function parseLink(raw){
 const nextPos = from => { for (let i=1; i<=ids.length; i++) { const p = (from+i) % ids.length; if (!bad.has(ids[p])) return p; } return -1; };
 function prepareNext(){ const d = decks[1-active], n = nextPos(pos); if (d && !mix && n >= 0 && ids.length > 1) d.yt.cueVideoById(ids[n]); }
 function setQueue(list, start){
-  ids = list; pos = Math.max(0, start); bad = new Set(); resolving = null;
+  const first = list[start]; // brano indicato dal link, se c'è
+  ids = $('shuffle').checked ? shuffled(list) : list;
+  pos = Math.max(0, ids.indexOf(first && start > 0 ? first : ids[0])); bad = new Set(); resolving = null;
   $('mixNote').hidden = ids.length > 1;
-  $('queue').textContent = ids === DEMO ? 'Brani di prova' : `${ids.length} ${ids.length === 1 ? 'brano' : 'brani'}`;
+  $('queue').textContent = list === DEMO ? 'Brani di prova' : `${ids.length} ${ids.length === 1 ? 'brano' : 'brani'}`;
   const d = decks[active];
   running() ? d.yt.loadVideoById(ids[pos]) : d.yt.cueVideoById(ids[pos]);
   levels(); prepareNext();
@@ -201,6 +220,7 @@ function setQueue(list, start){
 // Sul Mac risponde server.py; online ci sono i file preparati da aggiorna.py
 const getJson = u => fetch(u, { cache:'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
 async function loadMusic(){
+  if (source === 'files') return loadFiles();
   const m = parseLink($('url').value);
   if (!m) return message('Non riconosco questo link. In YouTube Music usa Condividi, poi Copia link.');
   if (m.priv) return message('Questa raccolta è privata. Usa una playlist pubblica o non in elenco.');
@@ -258,15 +278,16 @@ function endMix(){
   const quiet = decks[m.from !== null ? active : 1-active];
   if (m.from !== null) { active = 1-active; pos = m.next; }
   quiet.yt.pauseVideo();
-  levels(); prepareNext();
+  levels(); prepareNext(); nowPlaying();
 }
 function duck(on){ if (on !== ducked) { ducked = on; levels(); } }
 function music(play){
   clearTimeout(hintTimer);
+  if (source === 'files' && !ids.length) { if (play) message('Nessun brano scelto: il timer parte senza musica.'); return; }
   if (!ready) { if (play) message('Il lettore di YouTube non è ancora pronto. Controlla la connessione.'); return; }
   if (!play) return decks.forEach(d => d.yt.pauseVideo());
   levels(); decks[active].yt.playVideo(); if (mix) decks[1-active].yt.playVideo();
-  hintTimer = setTimeout(() => { if (running() && !mix && ![1,3].includes(decks[active].yt.getPlayerState())) message('La musica non è partita da sola: tocca Play sul video.'); }, 5000);
+  hintTimer = setTimeout(() => { if (running() && !mix && ![1,3].includes(decks[active].yt.getPlayerState())) message(source === 'yt' ? 'La musica non è partita da sola: tocca Play sul video.' : 'La musica non è partita. Premi Pausa e poi Riprendi.'); }, 5000);
 }
 // I browser dei telefoni fanno partire un lettore solo dopo un tocco: su "Inizia" li avvio entrambi, il secondo muto
 let unlocked = false, unlocking = false;
@@ -280,7 +301,7 @@ function onState(i, s){
   if (s === 1 && unlocking && i !== active && !mix) { unlocking = false; unlocked = true; d.yt.pauseVideo(); return; }
   if (s === 5 && resolving?.deck === i) resolving.cued = true;
   if (s === 1) {
-    message(''); d.vol = null;
+    message(''); d.vol = null; if (i === active) nowPlaying();
     if (mix && i !== active && mix.from === null) {
       mix.from = clock(); mix.to = Math.max(mix.end - .3, mix.from + 1.5); // se parte tardi, sfuma in fretta
     }
@@ -296,7 +317,7 @@ function onError(i){
   const incoming = mix && i !== active, p = incoming ? mix.next : i === active ? pos : nextPos(pos);
   bad.add(ids[p]);
   const n = nextPos(p);
-  if (n < 0 || bad.size > 10) return message(/^[\d.]+$/.test(location.hostname) && !location.hostname.startsWith('127.') ? 'Con un indirizzo numerico YouTube blocca molti brani. Apri l\'app con il nome del Mac, quello che finisce in .local.' : 'YouTube non permette di riprodurre questo contenuto qui. Prova un altro link.');
+  if (n < 0 || bad.size > 10) return message(source === 'files' ? 'Il telefono non riesce a leggere questi file. Prova con MP3 o M4A.' : /^[\d.]+$/.test(location.hostname) && !location.hostname.startsWith('127.') ? 'Con un indirizzo numerico YouTube blocca molti brani. Apri l\'app con il nome del Mac, quello che finisce in .local.' : 'YouTube non permette di riprodurre questo contenuto qui. Prova un altro link.');
   if (incoming) { if (n === pos) endMix(); else { mix.next = n; mix.from = null; decks[i].yt.loadVideoById(ids[n]); } }
   else if (i === active) { pos = n; running() ? decks[i].yt.loadVideoById(ids[n]) : decks[i].yt.cueVideoById(ids[n]); prepareNext(); }
   else prepareNext();
@@ -304,15 +325,107 @@ function onError(i){
 window.onYouTubeIframeAPIReady = () => {
   const boxes = [...document.querySelectorAll('.deck')].slice(0, IOS ? 1 : 2); let left = boxes.length;
   boxes.forEach((box, i) => {
-    decks[i] = { box, vol:null, yt:new YT.Player(box.firstElementChild, {
+    ytDecks[i] = { box, vol:null, yt:new YT.Player(box.firstElementChild, {
       width:'100%', height:'100%', playerVars:{ playsinline:1, rel:0, origin:location.origin },
-      events:{ onReady(){ if (!--left) { ready = true; message(''); loadMusic(); } }, onStateChange:e => onState(i, e.data), onError:() => onError(i) }
+      events:{ onReady(){ if (!--left) { ytReady = true; if (source === 'yt') { ready = true; message(''); loadMusic(); } } }, onStateChange:e => source === 'yt' && onState(i, e.data), onError:() => source === 'yt' && onError(i) }
     }) };
   });
 };
 const api = document.createElement('script'); api.src = 'https://www.youtube.com/iframe_api';
-api.onerror = () => message('Non riesco a raggiungere YouTube. Il timer funziona lo stesso.');
+api.onerror = () => source === 'yt' && message('Non riesco a raggiungere YouTube. Il timer funziona lo stesso.');
 document.head.append(api);
+
+/* ---------- File sul telefono ---------- */
+// Stessi comandi del lettore YouTube, così mix, volumi e tratte restano identici
+class FilePlayer {
+  constructor(i){
+    this.i = i; this.state = -1; this.a = new Audio(); this.a.preload = 'auto';
+    const emit = s => { this.state = s; if (source === 'files') onState(i, s); };
+    this.a.onplaying = () => emit(1);
+    this.a.onpause = () => { if (!this.a.ended) emit(2); };
+    this.a.onended = () => emit(0);
+    this.a.onerror = () => { if (this.url && source === 'files') onError(i); };
+  }
+  load(id, play){
+    const f = files.get(id); if (!f) return;
+    const old = this.url; this.url = URL.createObjectURL(f.blob); this.title = f.name;
+    this.a.src = this.url; if (old) URL.revokeObjectURL(old);
+    this.state = play ? 3 : 5; if (play) this.playVideo();
+  }
+  loadVideoById(id){ this.load(id, true); }
+  cueVideoById(id){ this.load(id, false); }
+  playVideo(){ if (this.url) this.a.play().catch(() => {}); }
+  pauseVideo(){ this.a.pause(); }
+  stopVideo(){ this.a.pause(); }
+  seekTo(t){ this.a.currentTime = t; }
+  setVolume(v){ this.a.volume = v / 100; }
+  getVolume(){ return Math.round(this.a.volume * 100); }
+  getPlayerState(){ return this.state; }
+  getDuration(){ return this.a.duration || 0; }
+  getCurrentTime(){ return this.a.currentTime; }
+  getVideoData(){ return { title:this.title }; }
+}
+const fileDecks = [0, 1].map(i => ({ box:document.createElement('div'), vol:null, yt:new FilePlayer(i) }));
+let files = new Map(), db = null;
+const opened = new Promise(done => {
+  try {
+    const q = indexedDB.open('allenamento', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('brani', { keyPath:'id' });
+    q.onsuccess = () => { db = q.result; const all = db.transaction('brani').objectStore('brani').getAll(); all.onsuccess = () => { for (const f of all.result) files.set(f.id, f); done(); }; all.onerror = done; };
+    q.onerror = done;
+  } catch { done(); }
+});
+const write = job => new Promise((ok, no) => {
+  if (!db) return no();
+  const t = db.transaction('brani', 'readwrite'); job(t.objectStore('brani')); t.oncomplete = ok; t.onerror = t.onabort = no;
+});
+async function addFiles(list){
+  let unsaved = 0; navigator.storage?.persist?.().catch(() => {});
+  const known = new Set([...files.values()].map(f => f.name + f.blob.size));
+  for (const [k, blob] of [...list].entries()) {
+    const name = blob.name.replace(/\.[^.]+$/, '');
+    if (known.has(name + blob.size)) continue;
+    message(`Aggiungo ${k+1} di ${list.length}…`);
+    const f = { id:String(Date.now()).padStart(15,'0') + '-' + String(k).padStart(4,'0'), name, blob };
+    files.set(f.id, f); await write(s => s.put(f)).catch(() => unsaved++);
+  }
+  await loadFiles();
+  if (unsaved) message(`Non c'è spazio per salvare ${plural(unsaved, 'brano', 'brani')}: dovrai sceglierli di nuovo alla prossima apertura.`);
+}
+async function loadFiles(){
+  await opened; if (source !== 'files') return;
+  message(''); endMix();
+  $('fileList').replaceChildren(...[...files.values()].map(f => {
+    const li = document.createElement('li'), name = document.createElement('span'), del = document.createElement('button');
+    name.textContent = f.name; del.type = 'button'; del.textContent = '×'; del.ariaLabel = 'Togli ' + f.name;
+    del.onclick = async () => { files.delete(f.id); await write(s => s.delete(f.id)).catch(() => {}); loadFiles(); };
+    li.append(name, del); return li;
+  }));
+  $('clearFiles').hidden = !files.size;
+  if (files.size) return setQueue([...files.keys()], 0);
+  ids = []; pos = 0; $('mixNote').hidden = true; $('queue').textContent = 'Scegli i brani dalla memoria del telefono. Restano salvati qui e non vengono inviati a nessuno.';
+}
+function setSource(v){
+  if (ready) { endMix(); decks.forEach(d => d.yt.pauseVideo()); }
+  clearTimeout(hintTimer); message(''); resolving = null; mix = null; unlocked = unlocking = false; active = 0; ids = [];
+  source = v; decks = v === 'files' ? fileDecks : ytDecks; ready = v === 'files' || ytReady;
+  store.set('source', v);
+  $('musicForm').hidden = $('video').hidden = v === 'files'; $('filesBox').hidden = $('track').hidden = v !== 'files';
+  $('track').textContent = ''; $('queue').textContent = '';
+  loadMusic();
+}
+$('addFiles').onclick = () => $('pick').click();
+$('pick').onchange = async e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) await addFiles(l); };
+$('clearFiles').onclick = async () => { files.clear(); await write(s => s.clear()).catch(() => {}); loadFiles(); };
+document.querySelectorAll('input[name=source]').forEach(e => e.onchange = () => setSource(e.value));
+// Comandi dalla schermata di blocco e dagli auricolari: fermano anche il timer
+if ('mediaSession' in navigator) for (const [a, when] of [['play','paused'], ['pause','running']])
+  try { navigator.mediaSession.setActionHandler(a, () => state === when && $('go').click()); } catch {}
+function nowPlaying(){
+  if (source !== 'files') return;
+  const t = decks[active].yt.title || ''; $('track').textContent = t && running() ? '♪ ' + t : '';
+  if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title:t, artist:'Allenamento' });
+}
 
 /* ---------- Timer ---------- */
 const clamp = id => { const e = $(id); return Math.min(+e.max, Math.max(+e.min, Math.round(+e.value) || +e.min)); };
@@ -431,7 +544,7 @@ function setState(s){
   state = s;
   $('go').textContent = { idle:'Inizia', running:'Pausa', paused:'Riprendi', done:'Ripeti' }[s];
   $('stop').hidden = !(s === 'running' || s === 'paused');
-  $('setup').disabled = !$('stop').hidden;
+  $('setup').disabled = $('filesBox').disabled = !$('stop').hidden;
   document.body.classList.toggle('active', !$('stop').hidden);
   if (s === 'running') scrollTo(0, 0);
   keepAwake(s === 'running');
@@ -487,9 +600,13 @@ $('stop').onclick = () => { setState('idle'); endMix(); hush(); music(false); du
 $('vol').oninput = () => { store.set('vol', $('vol').value); levels(); };
 $('mix').checked = store.get('mix') !== '0';
 $('mix').onchange = () => store.set('mix', $('mix').checked ? '1' : '0');
+$('shuffle').checked = store.get('shuffle') === '1';
+$('shuffle').onchange = () => { store.set('shuffle', $('shuffle').checked ? '1' : '0'); if (!running()) loadMusic(); };
 $('musicForm').onsubmit = e => { e.preventDefault(); loadMusic(); };
 $('testVoice').onclick = () => { audio.resume(); duck(true); ['tre','due','uno','ricomincia'].forEach((w,i) => setTimeout(say, i*1000, w)); setTimeout(() => !running() && duck(false), 5000); };
 preview();
+if (store.get('source') === 'files' && !given) { document.querySelector('input[name=source][value=files]').checked = true; setSource('files'); }
+navigator.serviceWorker?.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
