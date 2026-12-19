@@ -59,6 +59,8 @@ select{font:inherit;width:100%;height:46px;padding:0 8px;margin-top:4px;border:1
 .detail p{margin:6px 0}
 .detail i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 5px 0 8px;vertical-align:-1px}
 #logList{max-height:none}
+summary{cursor:pointer;min-height:44px;padding:12px 0;font-size:15px}
+#diary{font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;max-height:220px;overflow:auto;margin:0 0 12px}
 #track{font-weight:600;margin:0 0 12px}
 .small{min-height:46px;font-size:16px;border-width:1px;width:100%;margin-bottom:12px}
 .buttons{display:flex;gap:12px;justify-content:center}
@@ -197,6 +199,7 @@ body.active #tabs{display:none}
     <p class="note" id="brandNote" style="margin:0 0 12px"></p>
     <button type="button" class="small" id="watch">Collega l'orologio</button>
     <p class="note" id="watchNote" role="status" style="margin:0"></p>
+    <details id="diaryBox" hidden><summary>Dettagli del collegamento</summary><pre id="diary"></pre><button type="button" class="small" id="copyDiary">Copia i dettagli</button></details>
   </section>
   <section class="extra" data-tab="log" hidden>
     <h2>Registro</h2>
@@ -774,10 +777,34 @@ function showHeart(){
   $('heartNow').textContent = bpm() || '--';
   $('heartState').textContent = bpm() ? (maxPulse() ? `${Math.round(bpm() / maxPulse() * 100)}% del massimo` : 'battiti al minuto') : retrying ? 'mi ricollego…' : 'aspetto il battito…';
 }
-setInterval(() => watch && showHeart(), 1000);
+// Diario del collegamento: serve a capire a distanza che cosa fa l'orologio
+const diary = [];
+function note(t){
+  diary.push(new Date().toLocaleTimeString('it-IT') + '  ' + t); if (diary.length > 80) diary.shift();
+  $('diary').textContent = diary.join('\n'); $('diaryBox').hidden = false;
+}
+$('copyDiary').onclick = async () => { try { await navigator.clipboard.writeText(`Orologio: ${$('brand').value}\n${diary.join('\n')}`); $('copyDiary').textContent = 'Copiati'; } catch { $('copyDiary').textContent = 'Copia non riuscita: fai uno screenshot'; } setTimeout(() => $('copyDiary').textContent = 'Copia i dettagli', 2500); };
+// Alcuni orologi restano collegati ma smettono di mandare dati: prima si richiede il battito, poi ci si ricollega
+let packetAt = 0, stalls = 0, asked = false, zero = false;
+async function watchSilence(){
+  if (!watch || retrying || !since) return;
+  const quietFor = performance.now() - Math.max(packetAt, since);
+  if (quietFor < 8000) return;
+  if (!bpm()) watchSays('Collegato, ma l\'orologio ha smesso di mandare il battito. Lo richiedo… ' + (stalls > 1 ? STALL : ''));
+  if (!asked) {
+    asked = true; stalls++; note(`silenzio dopo ${beatsGot} battiti: richiedo il battito`);
+    const c = kept?.c;
+    try { await inTime(c.stopNotifications(), 4000); await inTime(c.startNotifications(), 4000); } catch (e) { note('richiesta non riuscita: ' + e.message); }
+  } else if (quietFor > Math.min(60000, 10000 + stalls * 6000)) { note('ancora silenzio: mi ricollego'); reconnect(watch, true); }
+}
+const STALL = 'Avvia un allenamento sull\'orologio e tienilo aperto: molti modelli mandano il battito solo mentre ti alleni.';
+setInterval(() => { if (watch) { showHeart(); watchSilence(); } }, 1000);
 function onPulse(e){
   const v = e.target.value, n = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1);
-  beatsGot++;
+  if (!beatsGot) note('primo dato: ' + n); else if (asked) note('i dati sono tornati: ' + n);
+  beatsGot++; packetAt = performance.now(); asked = false;
+  if ((n < 30) !== zero) { zero = n < 30; note(zero ? 'l\'orologio manda battito zero' : 'battito di nuovo valido'); }
+  if (beatsGot > 30) stalls = 0;
   if (n < 30 || n > 240) return watchSays('Collegato, ma l\'orologio non legge il battito: stringi un po\' il cinturino.');
   pulse = n; pulseAt = performance.now(); if (drops < 3 || performance.now() - since > 20000) watchSays('Collegato: il battito arriva.'); showHeart();
   if (record && running() && clock() > PREP) { record.beats = (record.beats || 0) + n; record.reads = (record.reads || 0) + 1; record.max = Math.max(record.max || 0, n); }
@@ -787,11 +814,11 @@ async function listen(w){
   const c = await inTime(g.getPrimaryService('heart_rate').then(s => s.getCharacteristic('heart_rate_measurement')), 10000);
   c.removeEventListener('characteristicvaluechanged', onPulse); c.addEventListener('characteristicvaluechanged', onPulse);
   await inTime(c.startNotifications(), 10000);
-  kept = { g, c }; since = performance.now(); beatsGot = 0; if (!bpm()) watchSays('Collegato, aspetto il battito…');
+  kept = { g, c }; since = performance.now(); beatsGot = 0; asked = false; note('collegato'); if (!bpm()) watchSays('Collegato, aspetto il battito…');
 }
 const WATCHES = {
   huawei:['Sull\'orologio: Impostazioni, poi la trasmissione dei dati FC (HR Data Broadcasts). Resta su quella schermata.', 'Di solito è Huawei Health che si riprende l\'orologio: togli per un po\' a Huawei Health il permesso Dispositivi nelle vicinanze, poi riattiva la trasmissione.'],
-  amazfit:['Nell\'app Zepp apri il tuo orologio e cerca la voce per trasmettere il battito (Heart Rate Push o simile). Su alcuni modelli è nelle impostazioni dell\'orologio.', 'Controlla che la trasmissione del battito sia ancora attiva.'],
+  amazfit:['Nell\'app Zepp apri il tuo orologio e cerca la voce per trasmettere il battito (Heart Rate Push o simile). Su alcuni modelli è nelle impostazioni dell\'orologio. Poi avvia un allenamento sull\'orologio e lascialo aperto.', 'Avvia un allenamento sull\'orologio e controlla che la trasmissione del battito sia ancora attiva.'],
   fitbit:['Funziona con Charge 6: avvia un allenamento, scorri giù dal quadrante e tocca HR on Equipment (battito su attrezzi), poi collega entro 2 minuti. Su Pixel Watch 2 o più recente attiva la condivisione con gli attrezzi.', 'Riapri la condivisione del battito sull\'orologio.'],
   samsung:['I Samsung non trasmettono il battito da soli: serve un\'app apposita sull\'orologio, da aprire prima di collegare.', 'Controlla che l\'app che trasmette il battito sia aperta sull\'orologio.'],
   altro:['Attiva la trasmissione del battito via Bluetooth. Le fasce cardio basta indossarle.', 'Controlla che la trasmissione del battito sia ancora attiva.'],
@@ -801,11 +828,13 @@ const brandUi = () => $('brandNote').textContent = WATCHES[$('brand').value][0];
 $('brand').value = WATCHES[store.get('brand')] ? store.get('brand') : 'huawei'; brandUi();
 $('brand').onchange = () => { store.set('brand', $('brand').value); brandUi(); };
 // Un solo ciclo alla volta: subito, poi a intervalli crescenti, finché l'orologio non torna (massimo 10 minuti)
-async function reconnect(w){
-  if (retrying) return; retrying = true; drops++; showHeart();
+async function reconnect(w, silent){
+  if (retrying) return; retrying = true; if (!silent) { drops++; note(`caduta, dopo ${beatsGot} battiti`); } showHeart();
+  if (silent) { try { w.gatt.disconnect(); } catch {} }
   const lasted = since ? Math.round((performance.now() - since) / 1000) : 0, got = beatsGot, start = performance.now();
   for (let wait = 150; watch === w && performance.now() - start < 600000; wait = Math.min(wait * 2, 8000)) {
-    if (!bpm() || drops > 2) watchSays(`Caduta n. ${drops}${lasted ? `, dopo ${lasted} s e ${plural(got, 'battito', 'battiti')}` : ', prima del battito'}. Mi ricollego… ${help()}`);
+    if (silent) { if (!bpm()) watchSays('L\'orologio non manda più il battito. Mi ricollego… ' + STALL); }
+    else if (!bpm() || drops > 2) watchSays(`Caduta n. ${drops}${lasted ? `, dopo ${lasted} s e ${plural(got, 'battito', 'battiti')}` : ', prima del battito'}. Mi ricollego… ${help()}`);
     await pause(wait); if (watch !== w) break;
     try { await listen(w); if (w.gatt.connected !== false) { retrying = false; showHeart(); return; } } catch { try { w.gatt.disconnect(); } catch {} }
   }
@@ -819,7 +848,7 @@ $('watch').onclick = async () => {
   let w;
   try { w = await navigator.bluetooth.requestDevice({ filters:[{ services:['heart_rate'] }, ...['HUAWEI','Amazfit','Charge','Fitbit','Pixel Watch','Galaxy Watch'].map(namePrefix => ({ namePrefix }))], optionalServices:['heart_rate'] }); }
   catch (e) { return watchSays(e.name === 'NotFoundError' ? 'Nessun orologio scelto. Se non compare, attiva la trasmissione del battito e controlla il Bluetooth.' : 'Il telefono non permette il Bluetooth: ' + e.message); }
-  watch = w; since = 0; drops = 0; pulseAt = -1e6; $('watch').textContent = 'Scollega l\'orologio'; watchSays('Mi collego…'); showHeart();
+  watch = w; since = 0; drops = 0; stalls = 0; packetAt = 0; zero = false; note('scelto ' + (w.name || 'orologio senza nome')); pulseAt = -1e6; $('watch').textContent = 'Scollega l\'orologio'; watchSays('Mi collego…'); showHeart();
   if (!w.heard) { w.heard = true; w.addEventListener('gattserverdisconnected', () => watch === w && reconnect(w)); }
   try { await listen(w); } catch { if (watch === w) reconnect(w); }
 };
