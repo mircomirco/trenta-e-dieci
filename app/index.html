@@ -774,8 +774,10 @@ const watchSays = t => $('watchNote').textContent = t;
 function showHeart(){
   $('heart').hidden = !watch;
   $('heart').classList.toggle('lost', !bpm());
-  $('heartNow').textContent = bpm() || '--';
-  $('heartState').textContent = bpm() ? (maxPulse() ? `${Math.round(bpm() / maxPulse() * 100)}% del massimo` : 'battiti al minuto') : retrying ? 'mi ricollego…' : 'aspetto il battito…';
+  // L'ultimo battito resta visibile, sbiadito e con la sua età; coach e registro usano solo quello fresco
+  const age = Math.round((performance.now() - pulseAt) / 1000), old = !bpm() && pulse && age < 120;
+  $('heartNow').textContent = bpm() || (old ? pulse : '--');
+  $('heartState').textContent = bpm() ? (maxPulse() ? `${Math.round(bpm() / maxPulse() * 100)}% del massimo` : 'battiti al minuto') : old ? `${age} secondi fa` : retrying ? 'mi ricollego…' : 'aspetto il battito…';
 }
 // Diario del collegamento: serve a capire a distanza che cosa fa l'orologio
 const diary = [];
@@ -789,19 +791,20 @@ let packetAt = 0, stalls = 0, asked = false, zero = false;
 async function watchSilence(){
   if (!watch || retrying || !since) return;
   const quietFor = performance.now() - Math.max(packetAt, since);
-  if (quietFor < 8000) return;
+  if (quietFor < 12000) return;
   if (!bpm()) watchSays('Collegato, ma l\'orologio ha smesso di mandare il battito. Lo richiedo… ' + (stalls > 1 ? STALL : ''));
   if (!asked) {
     asked = true; stalls++; note(`silenzio dopo ${beatsGot} battiti: richiedo il battito`);
     const c = kept?.c;
     try { await inTime(c.stopNotifications(), 4000); await inTime(c.startNotifications(), 4000); } catch (e) { note('richiesta non riuscita: ' + e.message); }
-  } else if (quietFor > Math.min(60000, 10000 + stalls * 6000)) { note('ancora silenzio: mi ricollego'); reconnect(watch, true); }
+  } else if (quietFor > Math.min(90000, 20000 + stalls * 10000)) { note('ancora silenzio: mi ricollego'); reconnect(watch, true); }
 }
 const STALL = 'Avvia un allenamento sull\'orologio e tienilo aperto: molti modelli mandano il battito solo mentre ti alleni.';
 setInterval(() => { if (watch) { showHeart(); watchSilence(); } }, 1000);
 function onPulse(e){
   const v = e.target.value, n = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1);
   if (!beatsGot) note('primo dato: ' + n); else if (asked) note('i dati sono tornati: ' + n);
+  const gap = beatsGot ? Math.round((performance.now() - packetAt) / 1000) : 0; if (gap > 4) note(`pausa di ${gap} s, poi ${n}`);
   beatsGot++; packetAt = performance.now(); asked = false;
   if ((n < 30) !== zero) { zero = n < 30; note(zero ? 'l\'orologio manda battito zero' : 'battito di nuovo valido'); }
   if (beatsGot > 30) stalls = 0;
