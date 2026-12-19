@@ -80,6 +80,9 @@ fieldset:disabled{opacity:.5}
 .link button{min-height:46px;font-size:16px;padding:0 16px;border-width:1px}
 .video{margin:16px 0;aspect-ratio:16/9;background:#1b1a1f;border-radius:8px;overflow:hidden}
 .video{position:relative;isolation:isolate}
+#ttVideo{height:min(70vh,560px);margin:16px 0;background:#1b1a1f;border-radius:8px;overflow:hidden}
+#ttVideo iframe{width:100%;height:100%;display:block;border:0}
+.files .play{flex:1;min-width:0;text-align:left;font-size:16px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .deck{position:absolute;inset:0}
 .video iframe{width:100%;height:100%;display:block;border:0}
 .check{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}
@@ -97,9 +100,12 @@ body.active #tabs{display:none}
  .top{font-size:18px}
  aside{padding:24px 20px}
  /* in allenamento restano solo timer e video, tutto in una schermata */
- body.active #setup,body.active #filesBox,body.active #musicForm,body.active h2,body.active .extra{display:none}
+ body.active #setup,body.active #filesBox,body.active #ttBox,body.active #musicForm,body.active h2,body.active .extra{display:none}
  body.active aside{padding:12px 20px;gap:0}
  body.active .video{margin:0 0 8px}
+ body.active.tt .stage{min-height:40dvh;padding:14px 20px}
+ body.active.tt .count{font-size:min(24vh,40vw)}
+ body.active.tt #ttVideo{height:calc(60dvh - 24px);margin:0}
  body.active #msg{margin:0 0 8px}
 }
 </style>
@@ -155,10 +161,11 @@ body.active #tabs{display:none}
     <p class="note" id="plan"></p>
   </fieldset>
   <section data-tab="train">
-    <h2>Musica</h2>
-    <div class="seg extra" role="radiogroup" aria-label="Da dove viene la musica">
+    <h2>Musica o video</h2>
+    <div class="seg extra" role="radiogroup" aria-label="Cosa suona durante l'allenamento">
       <label><input type="radio" name="source" value="yt" checked><span>YouTube</span></label>
-      <label><input type="radio" name="source" value="files"><span>File sul telefono</span></label>
+      <label><input type="radio" name="source" value="tt"><span>TikTok</span></label>
+      <label><input type="radio" name="source" value="files"><span>File miei</span></label>
     </div>
     <form class="link" id="musicForm">
       <label>Link di YouTube Music<input type="text" id="url" placeholder="Brano, album o playlist" autocomplete="off"></label>
@@ -172,9 +179,18 @@ body.active #tabs{display:none}
       <ul class="files" id="fileList"></ul>
       <button type="button" class="small" id="clearFiles" hidden>Togli tutti dall'app</button>
     </fieldset>
+    <fieldset id="ttBox" hidden>
+      <form class="link" id="ttForm" style="margin-top:12px">
+        <label>Link dei video<input type="text" id="ttUrl" placeholder="Anche più di uno" autocomplete="off"></label>
+        <button>Aggiungi</button>
+      </form>
+      <p class="note" id="ttNote">In TikTok tocca Condividi, poi Copia link, e incollalo qui.</p>
+      <ul class="files" id="ttList"></ul>
+    </fieldset>
+    <div id="ttVideo" hidden></div>
     <p id="track" hidden></p>
     <div class="video" id="video"><div class="deck"><div></div></div><div class="deck"><div></div></div></div>
-    <label>Volume musica<input type="range" id="vol" min="0" max="100" value="70"></label>
+    <label id="volBox">Volume musica<input type="range" id="vol" min="0" max="100" value="70"></label>
   </section>
   <section class="extra" data-tab="train">
     <h2>Battito dall'orologio</h2>
@@ -309,7 +325,8 @@ function setQueue(list, start){
   ids = $('shuffle').checked ? shuffled(list) : list;
   pos = Math.max(0, ids.indexOf(first && start > 0 ? first : ids[0])); bad = new Set(); resolving = null;
   $('mixNote').hidden = ids.length > 1;
-  $('queue').textContent = list === DEMO ? 'Brani di prova' : `${ids.length} ${ids.length === 1 ? 'brano' : 'brani'}`;
+  if (source === 'tt') $('mixNote').hidden = true;
+  $('queue').textContent = source === 'tt' ? `${ids.length} video, uno dopo l'altro. Alla fine si ricomincia.` : list === DEMO ? 'Brani di prova' : `${ids.length} ${ids.length === 1 ? 'brano' : 'brani'}`;
   const d = decks[active];
   running() ? d.yt.loadVideoById(ids[pos]) : d.yt.cueVideoById(ids[pos]);
   levels(); prepareNext();
@@ -318,6 +335,7 @@ function setQueue(list, start){
 const getJson = u => fetch(u, { cache:'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
 async function loadMusic(){
   if (source === 'files') return loadFiles();
+  if (source === 'tt') return loadTikTok();
   const m = parseLink($('url').value);
   if (!m) return message('Non riconosco questo link. In YouTube Music usa Condividi, poi Copia link.');
   if (m.priv) return message('Questa raccolta è privata. Usa una playlist pubblica o non in elenco.');
@@ -360,7 +378,7 @@ function levels(){
   if (k === 1) endMix();
 }
 function startMix(end){
-  if (!$('mix').checked || !ready || ids.length < 2 || resolving) return;
+  if (source === 'tt' || !$('mix').checked || !ready || ids.length < 2 || resolving) return;
   if (mix && mix.from === null) { mix.end = end; return; } // ancora in attesa del brano nuovo
   endMix();
   const n = nextPos(pos); if (n < 0 || n === pos) return;
@@ -377,14 +395,19 @@ function endMix(){
   quiet.yt.pauseVideo();
   levels(); prepareNext(); nowPlaying();
 }
-function duck(on){ if (on !== ducked) { ducked = on; levels(); } }
+// TikTok non permette di abbassare il volume: mentre parla la voce il video si ferma, così non si perdono parole
+function duck(on){
+  if (on === ducked) return; ducked = on;
+  if (source !== 'tt') return levels();
+  if (running() && +$('duckTo').value < 1) decks[0].yt[on ? 'pauseVideo' : 'playVideo']();
+}
 function music(play){
   clearTimeout(hintTimer);
-  if (source === 'files' && !ids.length) { if (play) message('Nessun brano scelto: il timer parte senza musica.'); return; }
+  if (source !== 'yt' && !ids.length) { if (play) message(source === 'tt' ? 'Nessun video scelto: il timer parte da solo.' : 'Nessun brano scelto: il timer parte senza musica.'); return; }
   if (!ready) { if (play) message('Il lettore di YouTube non è ancora pronto. Controlla la connessione.'); return; }
   if (!play) return decks.forEach(d => d.yt.pauseVideo());
   levels(); decks[active].yt.playVideo(); if (mix) decks[1-active].yt.playVideo();
-  hintTimer = setTimeout(() => { if (running() && !mix && ![1,3].includes(decks[active].yt.getPlayerState())) message(source === 'yt' ? 'La musica non è partita da sola: tocca Play sul video.' : 'La musica non è partita. Premi Pausa e poi Riprendi.'); }, 5000);
+  hintTimer = setTimeout(() => { if (running() && !mix && !ducked && ![1,3].includes(decks[active].yt.getPlayerState())) message(source !== 'files' ? `${source === 'tt' ? 'Il video' : 'La musica'} non è partit${source === 'tt' ? 'o' : 'a'} da sol${source === 'tt' ? 'o' : 'a'}: tocca Play sul video.${source === 'tt' ? ' Se TikTok chiede dei cookie, rispondi una volta e il video riparte.' : ''}` : 'La musica non è partita. Premi Pausa e poi Riprendi.'); }, 5000);
 }
 // I browser dei telefoni fanno partire un lettore solo dopo un tocco: su "Inizia" li avvio entrambi, il secondo muto
 let unlocked = false, unlocking = false;
@@ -414,7 +437,7 @@ function onError(i){
   const incoming = mix && i !== active, p = incoming ? mix.next : i === active ? pos : nextPos(pos);
   bad.add(ids[p]);
   const n = nextPos(p);
-  if (n < 0 || bad.size > 10) return message(source === 'files' ? 'Il telefono non riesce a leggere questi file. Prova con MP3 o M4A.' : /^[\d.]+$/.test(location.hostname) && !location.hostname.startsWith('127.') ? 'Con un indirizzo numerico YouTube blocca molti brani. Apri l\'app con il nome del Mac, quello che finisce in .local.' : 'YouTube non permette di riprodurre questo contenuto qui. Prova un altro link.');
+  if (n < 0 || bad.size > 10) return message(source === 'tt' ? 'TikTok non permette di riprodurre questi video qui: possono essere privati o cancellati.' : source === 'files' ? 'Il telefono non riesce a leggere questi file. Prova con MP3 o M4A.' : /^[\d.]+$/.test(location.hostname) && !location.hostname.startsWith('127.') ? 'Con un indirizzo numerico YouTube blocca molti brani. Apri l\'app con il nome del Mac, quello che finisce in .local.' : 'YouTube non permette di riprodurre questo contenuto qui. Prova un altro link.');
   if (incoming) { if (n === pos) endMix(); else { mix.next = n; mix.from = null; decks[i].yt.loadVideoById(ids[n]); } }
   else if (i === active) { pos = n; running() ? decks[i].yt.loadVideoById(ids[n]) : decks[i].yt.cueVideoById(ids[n]); prepareNext(); }
   else prepareNext();
@@ -502,12 +525,83 @@ async function loadFiles(){
   if (files.size) return setQueue([...files.keys()], 0);
   ids = []; pos = 0; $('mixNote').hidden = true; $('queue').textContent = 'Scegli i brani dalla memoria del telefono. Restano salvati qui e non vengono inviati a nessuno.';
 }
+/* ---------- Video di TikTok ---------- */
+// Lettore ufficiale (developers.tiktok.com/doc/embed-player) con gli stessi comandi degli altri due
+const TT = 'https://www.tiktok.com';
+class TikTokPlayer {
+  constructor(){
+    this.state = -1;
+    addEventListener('message', e => {
+      if (e.origin !== TT || !this.frame || e.source !== this.frame.contentWindow) return;
+      const { type, value } = e.data || {};
+      if (type === 'onPlayerReady') { this.up = true; this.send('unMute'); this.send(this.want ? 'play' : 'pause'); }
+      else if (type === 'onStateChange') { this.state = value; if (value === 1) this.send('unMute'); if (source === 'tt') onState(0, value); }
+      else if (type === 'onCurrentTime') { this.at = value.currentTime; this.len = value.duration; }
+      else if (type === 'onPlayerError' && source === 'tt') value?.errorCode === 3002 ? message('Il video non è partito da solo: tocca Play sul video.') : onError(0);
+    });
+  }
+  send(type, value){ if (this.up) this.frame.contentWindow.postMessage({ type, value, 'x-tiktok-player':true }, TT); }
+  load(id, play){
+    this.id = id; this.since = performance.now(); this.up = false; this.want = play; this.state = play ? 3 : -1; this.at = this.len = 0;
+    const f = this.frame = document.createElement('iframe');
+    f.allow = 'autoplay; encrypted-media; fullscreen'; f.title = 'Video di TikTok';
+    f.src = `${TT}/player/v1/${id}?rel=0&native_context_menu=0&autoplay=${+play}`;
+    $('ttVideo').replaceChildren(f);
+  }
+  loadVideoById(id){ this.load(id, true); }
+  cueVideoById(id){ this.load(id, false); }
+  // Senza autoplay il lettore non risponde ai comandi: al primo avvio (o se è rimasto fermo sui cookie) lo si ricarica
+  playVideo(){
+    if (!this.up && this.id && (!this.want || performance.now() - this.since > 8000)) return this.load(this.id, true);
+    this.want = true; this.send('play');
+  }
+  pauseVideo(){ this.want = false; this.send('pause'); }
+  stopVideo(){ this.pauseVideo(); }
+  setVolume(){}
+  getPlayerState(){ return this.state; }
+  getDuration(){ return this.len || 0; }
+  getCurrentTime(){ return this.at || 0; }
+}
+const ttDecks = [{ box:$('ttVideo'), vol:null, yt:new TikTokPlayer() }];
+let clipsTT = []; try { clipsTT = (JSON.parse(store.get('tiktok')) || []).filter(v => /^\d{15,21}$/.test(v.id)); } catch {}
+function loadTikTok(){
+  message('');
+  $('ttList').replaceChildren(...clipsTT.map((v, i) => {
+    const li = document.createElement('li'), name = document.createElement('button'), del = document.createElement('button');
+    name.type = del.type = 'button'; name.className = 'play'; name.textContent = `${i+1}. ${v.name || 'Video'}`; name.ariaLabel = `Guarda il video ${i+1}`;
+    name.onclick = () => { pos = ids.indexOf(v.id); ttDecks[0].yt.loadVideoById(v.id); };
+    del.textContent = '×'; del.ariaLabel = `Togli il video ${i+1}`;
+    del.onclick = () => { clipsTT = clipsTT.filter(x => x !== v); store.set('tiktok', JSON.stringify(clipsTT)); loadTikTok(); };
+    li.append(name, del); return li;
+  }));
+  $('ttVideo').hidden = !clipsTT.length;
+  if (clipsTT.length) return setQueue(clipsTT.map(v => v.id), 0);
+  ids = []; pos = 0; $('queue').textContent = ''; $('ttVideo').replaceChildren();
+}
+// Legge tutti i link di TikTok in un testo; quelli brevi li traduce il servizio pubblico di TikTok
+async function addTikTok(text){
+  const links = text.match(/https?:\/\/(?:[\w-]+\.)?tiktok\.com\/[^\s"<>]+/g) || [];
+  const says = t => $('ttNote').textContent = t;
+  if (!links.length) return says('Non trovo link di TikTok. In TikTok tocca Condividi, poi Copia link, e incollalo qui.');
+  says('Aggiungo…'); let added = 0, twice = 0, failed = 0;
+  for (const link of links) {
+    let id = link.match(/\/video\/(\d{15,21})/)?.[1];
+    if (!id) { const o = await getJson(TT + '/oembed?url=' + encodeURIComponent(link.split('?')[0])); id = o?.html?.match(/player\/v1\/(\d{15,21})/)?.[1]; }
+    if (!id) failed++; else if (clipsTT.some(v => v.id === id)) twice++;
+    else { clipsTT.push({ id, name:link.match(/\/(@[\w.-]+)\//)?.[1] || '' }); added++; }
+  }
+  store.set('tiktok', JSON.stringify(clipsTT)); if (source === 'tt' && !running()) loadTikTok();
+  says([added && plural(added, 'video aggiunto', 'video aggiunti'), twice && `${twice} già in elenco`, failed && plural(failed, 'link non letto: serve il link di un singolo video', 'link non letti: servono link di singoli video')].filter(Boolean).join(', ') + '.');
+}
+$('ttForm').onsubmit = async e => { e.preventDefault(); const t = $('ttUrl').value; $('ttUrl').value = ''; await addTikTok(t); };
+
 function setSource(v){
   if (ready) { endMix(); decks.forEach(d => d.yt.pauseVideo()); }
   clearTimeout(hintTimer); message(''); resolving = null; mix = null; unlocked = unlocking = false; active = 0; ids = [];
-  source = v; decks = v === 'files' ? fileDecks : ytDecks; ready = v === 'files' || ytReady;
+  source = v; decks = v === 'files' ? fileDecks : v === 'tt' ? ttDecks : ytDecks; ready = v !== 'yt' || ytReady;
   store.set('source', v);
-  $('musicForm').hidden = $('video').hidden = v === 'files'; $('filesBox').hidden = $('track').hidden = v !== 'files';
+  $('musicForm').hidden = $('video').hidden = v !== 'yt'; $('ttBox').hidden = $('ttVideo').hidden = v !== 'tt'; $('volBox').hidden = v === 'tt';
+  document.body.classList.toggle('tt', v === 'tt'); $('filesBox').hidden = $('track').hidden = v !== 'files';
   $('track').textContent = ''; $('queue').textContent = '';
   loadMusic();
 }
@@ -647,7 +741,7 @@ const span = s => s < 60 ? s + ' s' : mmss(s);
 function showCount(s, len){ $('count').textContent = len >= 60 ? mmss(s) : s; $('count').classList.toggle('long', len >= 60); }
 // Nelle tratte lunghe sfuma anche quando il brano sta per finire da solo
 function mixSongEnd(now){
-  if (mix || !ready || IOS) return;
+  if (mix || !ready || IOS || source === 'tt') return;
   const yt = decks[active].yt, rest = yt.getDuration?.() - yt.getCurrentTime?.();
   if (!(yt.getDuration?.() > 30) || !(rest < 10) || yt.getPlayerState() !== 1) return;
   const m = run.mixes[mixIndex];
@@ -661,7 +755,7 @@ function setState(s){
   state = s;
   $('go').textContent = { idle:'Inizia', running:'Pausa', paused:'Riprendi', done:'Ripeti' }[s];
   $('stop').hidden = !(s === 'running' || s === 'paused');
-  $('setup').disabled = $('filesBox').disabled = !$('stop').hidden;
+  $('setup').disabled = $('filesBox').disabled = $('ttBox').disabled = !$('stop').hidden;
   document.body.classList.toggle('active', !$('stop').hidden);
   if (s === 'running') { showTab('train'); scrollTo(0, 0); }
   keepAwake(s === 'running');
@@ -997,7 +1091,11 @@ $('shuffle').onchange = () => { store.set('shuffle', $('shuffle').checked ? '1' 
 $('musicForm').onsubmit = e => { e.preventDefault(); loadMusic(); };
 $('testVoice').onclick = () => { audio.resume(); duck(true); ['tre','due','uno','ricomincia'].forEach((w,i) => setTimeout(say, i*1000, w)); setTimeout(() => !running() && duck(false), 5000); };
 preview(); drawLog();
-if (store.get('source') === 'files' && !given) { document.querySelector('input[name=source][value=files]').checked = true; setSource('files'); }
+// Da TikTok, Condividi può mandare il video direttamente all'app installata
+const shared = ['url','text','title'].map(k => new URLSearchParams(location.search).get(k) || '').join(' ');
+const fromTikTok = /tiktok\.com\//.test(shared), first = fromTikTok ? 'tt' : store.get('source');
+if (['files','tt'].includes(first) && !given) { document.querySelector(`input[name=source][value=${first}]`).checked = true; setSource(first); }
+if (fromTikTok) { history.replaceState(null, '', location.pathname); addTikTok(shared); $('ttBox').scrollIntoView(); }
 // Chrome avvisa quando l'app si può installare: solo allora compare il pulsante
 let installer;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; $('installBox').hidden = false; });
