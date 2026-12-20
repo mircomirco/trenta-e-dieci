@@ -786,28 +786,31 @@ function note(t){
   $('diary').textContent = diary.join('\n'); $('diaryBox').hidden = false;
 }
 $('copyDiary').onclick = async () => { try { await navigator.clipboard.writeText(`Orologio: ${$('brand').value}\n${diary.join('\n')}`); $('copyDiary').textContent = 'Copiati'; } catch { $('copyDiary').textContent = 'Copia non riuscita: fai uno screenshot'; } setTimeout(() => $('copyDiary').textContent = 'Copia i dettagli', 2500); };
-// Alcuni orologi restano collegati ma smettono di mandare dati: prima si richiede il battito, poi ci si ricollega
-let packetAt = 0, stalls = 0, asked = false, zero = false;
-async function watchSilence(){
+// Alcuni orologi restano collegati ma smettono di mandare dati. L'app prova a richiedere il battito, poi a
+// ricollegarsi, e continua con il metodo che ha funzionato. Se nessuno serve, aspetta i tempi dell'orologio.
+let packetAt = 0, zero = false, act = null, actAt = 0, fails = { ask:0, link:0 }, lastGap = 0;
+const ACTS = { ask:'richiesta', link:'nuovo collegamento' };
+function watchSilence(){
   if (!watch || retrying || !since) return;
-  const quietFor = performance.now() - Math.max(packetAt, since);
-  if (quietFor < 12000) return;
-  if (!bpm()) watchSays('Collegato, ma l\'orologio ha smesso di mandare il battito. Lo richiedo… ' + (stalls > 1 ? STALL : ''));
-  if (!asked) {
-    asked = true; stalls++; note(`silenzio dopo ${beatsGot} battiti: richiedo il battito`);
-    const c = kept?.c;
-    try { await inTime(c.stopNotifications(), 4000); await inTime(c.startNotifications(), 4000); } catch (e) { note('richiesta non riuscita: ' + e.message); }
-  } else if (quietFor > Math.min(90000, 20000 + stalls * 10000)) { note('ancora silenzio: mi ricollego'); reconnect(watch, true); }
+  const now = performance.now(), quietFor = now - Math.max(packetAt, since);
+  if (now - Math.max(packetAt, since, actAt) < 6000) return;
+  if (act) { fails[act]++; note(`${ACTS[act]}: nessun battito`); act = null; }
+  const next = fails.ask < 2 ? 'ask' : fails.link < 3 || quietFor > 90000 ? 'link' : null;
+  if (!next) { if (!bpm()) watchSays(lastGap > 5 ? `Collegato, ma l'orologio manda il battito solo ogni ${lastGap} secondi circa.` : 'Collegato, ma l\'orologio non manda il battito.'); return; }
+  act = next; actAt = now; note(`silenzio da ${Math.round(quietFor / 1000)} s: ${ACTS[next]}`);
+  if (next === 'link') return reconnect(watch, true);
+  if (!bpm()) watchSays('Collegato, richiedo il battito…');
+  const c = kept?.c;
+  inTime(c.stopNotifications(), 3000).then(() => inTime(c.startNotifications(), 3000)).catch(e => note('richiesta non riuscita: ' + e.message));
 }
-const STALL = 'Avvia un allenamento sull\'orologio e tienilo aperto: molti modelli mandano il battito solo mentre ti alleni.';
 setInterval(() => { if (watch) { showHeart(); watchSilence(); } }, 1000);
 function onPulse(e){
   const v = e.target.value, n = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1);
-  if (!beatsGot) note('primo dato: ' + n); else if (asked) note('i dati sono tornati: ' + n);
-  const gap = beatsGot ? Math.round((performance.now() - packetAt) / 1000) : 0; if (gap > 4) note(`pausa di ${gap} s, poi ${n}`);
-  beatsGot++; packetAt = performance.now(); asked = false;
+  const now = performance.now(), gap = packetAt ? Math.round((now - packetAt) / 1000) : 0;
+  if (!packetAt) note('primo dato: ' + n); else if (gap > 4) { lastGap = gap; note(`dopo ${gap} s arriva ${n}`); }
+  if (act) { if (now - Math.max(actAt, since) < 5000) { fails[act] = Math.max(0, fails[act] - 1); note(`${ACTS[act]}: funziona`); } act = null; }
+  beatsGot++; packetAt = now;
   if ((n < 30) !== zero) { zero = n < 30; note(zero ? 'l\'orologio manda battito zero' : 'battito di nuovo valido'); }
-  if (beatsGot > 30) stalls = 0;
   if (n < 30 || n > 240) return watchSays('Collegato, ma l\'orologio non legge il battito: stringi un po\' il cinturino.');
   pulse = n; pulseAt = performance.now(); if (drops < 3 || performance.now() - since > 20000) watchSays('Collegato: il battito arriva.'); showHeart();
   if (record && running() && clock() > PREP) { record.beats = (record.beats || 0) + n; record.reads = (record.reads || 0) + 1; record.max = Math.max(record.max || 0, n); }
@@ -817,7 +820,7 @@ async function listen(w){
   const c = await inTime(g.getPrimaryService('heart_rate').then(s => s.getCharacteristic('heart_rate_measurement')), 10000);
   c.removeEventListener('characteristicvaluechanged', onPulse); c.addEventListener('characteristicvaluechanged', onPulse);
   await inTime(c.startNotifications(), 10000);
-  kept = { g, c }; since = performance.now(); beatsGot = 0; asked = false; note('collegato'); if (!bpm()) watchSays('Collegato, aspetto il battito…');
+  kept = { g, c }; since = performance.now(); beatsGot = 0; note('collegato'); if (!bpm()) watchSays('Collegato, aspetto il battito…');
 }
 const WATCHES = {
   huawei:['Sull\'orologio: Impostazioni, poi la trasmissione dei dati FC (HR Data Broadcasts). Resta su quella schermata.', 'Di solito è Huawei Health che si riprende l\'orologio: togli per un po\' a Huawei Health il permesso Dispositivi nelle vicinanze, poi riattiva la trasmissione.'],
@@ -836,7 +839,7 @@ async function reconnect(w, silent){
   if (silent) { try { w.gatt.disconnect(); } catch {} }
   const lasted = since ? Math.round((performance.now() - since) / 1000) : 0, got = beatsGot, start = performance.now();
   for (let wait = 150; watch === w && performance.now() - start < 600000; wait = Math.min(wait * 2, 8000)) {
-    if (silent) { if (!bpm()) watchSays('L\'orologio non manda più il battito. Mi ricollego… ' + STALL); }
+    if (silent) { if (!bpm()) watchSays('L\'orologio non manda più il battito. Mi ricollego…'); }
     else if (!bpm() || drops > 2) watchSays(`Caduta n. ${drops}${lasted ? `, dopo ${lasted} s e ${plural(got, 'battito', 'battiti')}` : ', prima del battito'}. Mi ricollego… ${help()}`);
     await pause(wait); if (watch !== w) break;
     try { await listen(w); if (w.gatt.connected !== false) { retrying = false; showHeart(); return; } } catch { try { w.gatt.disconnect(); } catch {} }
@@ -851,7 +854,7 @@ $('watch').onclick = async () => {
   let w;
   try { w = await navigator.bluetooth.requestDevice({ filters:[{ services:['heart_rate'] }, ...['HUAWEI','Amazfit','Charge','Fitbit','Pixel Watch','Galaxy Watch'].map(namePrefix => ({ namePrefix }))], optionalServices:['heart_rate'] }); }
   catch (e) { return watchSays(e.name === 'NotFoundError' ? 'Nessun orologio scelto. Se non compare, attiva la trasmissione del battito e controlla il Bluetooth.' : 'Il telefono non permette il Bluetooth: ' + e.message); }
-  watch = w; since = 0; drops = 0; stalls = 0; packetAt = 0; zero = false; note('scelto ' + (w.name || 'orologio senza nome')); pulseAt = -1e6; $('watch').textContent = 'Scollega l\'orologio'; watchSays('Mi collego…'); showHeart();
+  watch = w; since = 0; drops = 0; packetAt = actAt = lastGap = 0; zero = false; act = null; fails = { ask:0, link:0 }; note('scelto ' + (w.name || 'orologio senza nome')); pulseAt = -1e6; $('watch').textContent = 'Scollega l\'orologio'; watchSays('Mi collego…'); showHeart();
   if (!w.heard) { w.heard = true; w.addEventListener('gattserverdisconnected', () => watch === w && reconnect(w)); }
   try { await listen(w); } catch { if (watch === w) reconnect(w); }
 };
