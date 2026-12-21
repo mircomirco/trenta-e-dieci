@@ -38,12 +38,24 @@ FRASI = {
 BASE = {'battito': 'Battito', 'chilometro': 'Chilometro', 'intempo': 'in', 'passomedio': 'Passo medio', 'minuto1': 'un minuto', 'minuti': 'minuti', 'e': 'e', 'secondi': 'secondi', 'alkm': 'al chilometro',
         'pericolo': 'Attenzione, battito molto alto. Rallenta e cammina.'}
 
+# Esercizi del circuito: la chiave è anche il nome del file (x-chiave), il testo è quello mostrato e letto
+ESERCIZI = {'squat': 'Squat', 'affondi': 'Affondi', 'flessioni': 'Flessioni', 'plank': 'Plank', 'addominali': 'Addominali', 'burpee': 'Burpee',
+ 'jumpingjack': 'Jumping jack', 'mountain': 'Mountain climber', 'ponte': 'Ponte glutei', 'skip': 'Ginocchia alte', 'corsa': 'Corsa sul posto',
+ 'planklat': 'Plank laterale', 'superman': 'Superman', 'dip': 'Dip alla sedia', 'squatjump': 'Squat con salto', 'affondilat': 'Affondi laterali',
+ 'polpacci': 'Polpacci', 'twist': 'Russian twist', 'bicicletta': 'Bicicletta', 'gambe': 'Sollevamento gambe', 'sedia': 'Sedia al muro',
+ 'corda': 'Salto con la corda', 'boxe': 'Boxe a vuoto', 'calciata': 'Calciata dietro', 'sumo': 'Squat sumo', 'pike': 'Flessioni a V',
+ 'strette': 'Flessioni strette', 'birddog': 'Bird dog', 'granchio': 'Camminata del granchio', 'stepup': 'Salita sulla sedia', 'barchetta': 'Barchetta',
+ 'stretching': 'Stretching', 'swing': 'Swing con kettlebell', 'curl': 'Curl con manubri', 'spinte': 'Spinte sopra la testa', 'rematore': 'Rematore',
+ 'stacchi': 'Stacchi', 'trazioni': 'Trazioni', 'riposo': 'Riposo attivo'}
+
 def elenco():
     for c, gruppi in FRASI.items():
         for g, frasi in gruppi.items():
             for i, f in enumerate(frasi, 1): yield f'{c}-{g}-{i}', f, RATE[c]
     for k, t in BASE.items(): yield k, t, 190
     for n in range(1, 221): yield f'n{n}', str(n), 190
+    yield 'prossimo', 'Prossimo:', 190
+    for k, t in ESERCIZI.items(): yield f'x-{k}', t, 185
 
 def crea(voce):
     nome, testo, vel = voce
@@ -59,7 +71,8 @@ def crea(voce):
 
 OUT = Path(__file__).parent / 'app' / 'voce'
 if __name__ == '__main__':
-    voci = list(elenco())
+    import sys
+    voci = [v for v in elenco() if 'nuovi' not in sys.argv or not (OUT / f'{v[0]}.m4a').exists()]  # 'nuovi': solo i file che mancano
     with ThreadPoolExecutor(6) as p: durate = list(p.map(crea, voci))
     print(len(voci), 'file, il più lungo', round(max(durate), 1), 's')
     print({c: {g: len(f) for g, f in v.items()} for c, v in FRASI.items()})

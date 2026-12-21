@@ -54,11 +54,18 @@ select{font:inherit;width:100%;height:46px;padding:0 8px;margin-top:4px;border:1
 .files .open{font-size:16px;min-width:64px;text-decoration:underline}
 .detail{width:100%;padding:0 0 12px}
 .detail h3{font-size:16px;margin:12px 0 6px}
-.detail svg{display:block;width:100%;height:auto}
-.detail text{font:13px Saira,system-ui,sans-serif;fill:#5b5650}
+.detail svg,#progress svg{display:block;width:100%;height:auto}
+.detail text,#progress text{font:13px Saira,system-ui,sans-serif;fill:#5b5650}
 .detail p{margin:6px 0}
 .detail i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 5px 0 8px;vertical-align:-1px}
 #logList{max-height:none}
+#progress p{margin:8px 0}
+.next.big{font-size:30px}
+.tract.ex{grid-template-columns:1fr 46px}
+.tract input{margin:0}
+#go,#stop{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+button.holding{animation:hold 2s linear forwards}
+@keyframes hold{from{box-shadow:inset 0 -2px 0 #ffd062}to{box-shadow:inset 0 -56px 0 #ffd062;color:#1b1a1f}}
 summary{cursor:pointer;min-height:44px;padding:12px 0;font-size:15px}
 #diary{font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;max-height:220px;overflow:auto;margin:0 0 12px}
 #track{font-weight:600;margin:0 0 12px}
@@ -102,7 +109,7 @@ body.active #tabs{display:none}
  .top{font-size:18px}
  aside{padding:24px 20px}
  /* in allenamento restano solo timer e video, tutto in una schermata */
- body.active #setup,body.active #filesBox,body.active #ttBox,body.active #musicForm,body.active h2,body.active .extra{display:none}
+ body.active #setup,body.active #filesBox,body.active #ttBox,body.active #presetSave,body.active #musicForm,body.active h2,body.active .extra{display:none}
  body.active aside{padding:12px 20px;gap:0}
  body.active .video{margin:0 0 8px}
  body.active.tt .stage{min-height:40dvh;padding:14px 20px}
@@ -121,6 +128,7 @@ body.active #tabs{display:none}
   <p class="next" id="next"></p>
   <p class="next" id="live" hidden></p>
   <div class="buttons"><button class="main" id="go">Inizia</button><button id="stop" hidden>Termina</button></div>
+  <p class="next" id="holdHint" style="font-size:14px;min-height:0" hidden>Blocco attivo: tieni premuto 2 secondi</p>
 </main>
 <aside>
   <div class="seg" id="tabs" role="radiogroup" aria-label="Sezione">
@@ -130,6 +138,7 @@ body.active #tabs{display:none}
   </div>
   <fieldset id="setup" data-tab="train">
     <h2>Allenamento</h2>
+    <label id="presetPick" style="margin-bottom:16px" hidden>I miei allenamenti<select id="preset"></select></label>
     <div class="seg" role="radiogroup" aria-label="Attività">
       <label><input type="radio" name="activity" value="circuit" checked><span>Circuito</span></label>
       <label><input type="radio" name="activity" value="run"><span>Corsa</span></label>
@@ -138,6 +147,12 @@ body.active #tabs{display:none}
       <label>Minuti totali<input type="number" id="total" min="1" max="120" value="10"></label>
       <label>Esercizio (s)<input type="number" id="work" min="5" max="600" value="30"></label>
       <label>Pausa (s)<input type="number" id="rest" min="5" max="600" value="10"></label>
+    </div>
+    <div id="exBox" style="margin-top:12px">
+      <div id="exList"></div>
+      <datalist id="exNames"></datalist>
+      <button type="button" class="small" id="addEx">Aggiungi esercizio</button>
+      <p class="note" id="exNote" style="margin:0"></p>
     </div>
     <div id="runBox" hidden>
       <div class="seg" role="radiogroup" aria-label="Tipo di corsa">
@@ -161,6 +176,11 @@ body.active #tabs{display:none}
       <button type="button" class="small" id="coachLink" style="margin:12px 0 0"></button>
     </div>
     <p class="note" id="plan"></p>
+    <details id="presetSave"><summary>Salva questo allenamento</summary>
+      <div class="link" style="margin-bottom:12px"><label>Nome<input type="text" id="presetName" maxlength="30" placeholder="Es. Gambe 20 minuti" autocomplete="off"></label><button type="button" id="savePreset">Salva</button></div>
+      <p class="note" id="presetNote" role="status" style="margin:0 0 12px">Salva tempi, esercizi, tratte e musica: poi lo ritrovi in alto.</p>
+      <button type="button" class="small" id="delPreset" hidden></button>
+    </details>
   </fieldset>
   <section data-tab="train">
     <h2>Musica o video</h2>
@@ -204,6 +224,8 @@ body.active #tabs{display:none}
   <section class="extra" data-tab="log" hidden>
     <h2>Registro</h2>
     <p id="logSum" style="margin:0 0 8px"></p>
+    <div id="progress"></div>
+    <label style="margin:12px 0">Obiettivo della settimana<select id="goal"><option value="0">Nessuno</option><option value="2">2 allenamenti</option><option value="3">3 allenamenti</option><option value="4">4 allenamenti</option><option value="5">5 allenamenti</option><option value="6">6 allenamenti</option><option value="7">7 allenamenti</option></select></label>
     <ul class="files" id="logList"></ul>
     <p class="note">Ogni allenamento si salva da solo, anche se lo interrompi. Resta solo su questo telefono: ogni tanto salva una copia dalle Impostazioni.</p>
   </section>
@@ -214,6 +236,8 @@ body.active #tabs{display:none}
     <label class="check"><input type="checkbox" id="count3" checked>Conta tre, due, uno</label>
     <label class="check"><input type="checkbox" id="vibra">Vibra a ogni cambio</label>
     <label class="check"><input type="checkbox" id="awake" checked>Tieni acceso lo schermo</label>
+    <label class="check"><input type="checkbox" id="hold">Blocca i tocchi durante l'allenamento</label>
+    <p class="note" style="margin:0">Con il blocco, per mettere in pausa o terminare tieni premuto il pulsante 2 secondi.</p>
   </section>
   <section>
     <h2>Voce</h2>
@@ -233,6 +257,8 @@ body.active #tabs{display:none}
       <p class="note" id="coachNote"></p>
     <label class="check"><input type="checkbox" id="sayKm" checked>Annuncia ogni chilometro</label>
     <label class="check"><input type="checkbox" id="sayBeat" checked>Dice il battito</label>
+    <label style="margin:4px 0 8px">Battito da tenere nella corsa<select id="zone"><option value="0">Nessuna guida</option><option value="60-70">Leggero: 60–70% del massimo</option><option value="70-80">Medio: 70–80%</option><option value="80-90">Intenso: 80–90%</option></select></label>
+    <p class="note" style="margin:0 0 8px">Con l'orologio collegato, la voce ti dice di rallentare o accelerare quando esci dalla zona. Servono l'età o il battito massimo.</p>
       <label class="check"><input type="checkbox" id="gps" checked>Registra percorso e distanza (GPS)</label>
     <p class="note">Se il battito resta troppo alto l'avviso c'è sempre.</p>
   </section>
@@ -297,7 +323,14 @@ function say(text){
   const asked = performance.now();
   Promise.all(words.map(ensure)).then(() => { if (performance.now() - asked < 2500 && running()) playClips(words, audio.currentTime); }).catch(() => {});
 }
-function hush(){ sources.forEach(s => s.stop()); talkUntil = 0; }
+function hush(){ sources.forEach(s => s.stop()); talkUntil = 0; try { speechSynthesis.cancel(); } catch {} }
+// Per i nomi scritti a mano non c'è un file registrato: li legge la voce del telefono, se c'è
+function speak(text){
+  try {
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'it-IT'; u.volume = $('voiceVol').value / 100;
+    speechSynthesis.cancel(); speechSynthesis.speak(u); talkUntil = performance.now() + 1800;
+  } catch {}
+}
 
 /* ---------- Musica ---------- */
 // Due lettori ("piatti"): uno suona, l'altro tiene pronto il brano dopo.
@@ -627,6 +660,9 @@ const mmss = s => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const chosen = name => document.querySelector(`input[name=${name}]:checked`).value;
 const NAMES = { prep:'Preparati', work:'Esercizio', rest:'Pausa', fast:'Veloce', recover:'Recupero', steady:'Corsa', warm:'Riscaldamento', cool:'Defaticamento' };
+const EX = {"squat": "Squat", "affondi": "Affondi", "flessioni": "Flessioni", "plank": "Plank", "addominali": "Addominali", "burpee": "Burpee", "jumpingjack": "Jumping jack", "mountain": "Mountain climber", "ponte": "Ponte glutei", "skip": "Ginocchia alte", "corsa": "Corsa sul posto", "planklat": "Plank laterale", "superman": "Superman", "dip": "Dip alla sedia", "squatjump": "Squat con salto", "affondilat": "Affondi laterali", "polpacci": "Polpacci", "twist": "Russian twist", "bicicletta": "Bicicletta", "gambe": "Sollevamento gambe", "sedia": "Sedia al muro", "corda": "Salto con la corda", "boxe": "Boxe a vuoto", "calciata": "Calciata dietro", "sumo": "Squat sumo", "pike": "Flessioni a V", "strette": "Flessioni strette", "birddog": "Bird dog", "granchio": "Camminata del granchio", "stepup": "Salita sulla sedia", "barchetta": "Barchetta", "stretching": "Stretching", "swing": "Swing con kettlebell", "curl": "Curl con manubri", "spinte": "Spinte sopra la testa", "rematore": "Rematore", "stacchi": "Stacchi", "trazioni": "Trazioni", "riposo": "Riposo attivo"}; // esercizi con la voce registrata (voci.py)
+const exKey = name => Object.keys(EX).find(k => EX[k].toLowerCase() === name.trim().toLowerCase());
+let exercises = [];
 const ANNOUNCE = { rest:'', work:'ricomincia', fast:'veloce', recover:'recupera', steady:'costante', cool:'defatica' };
 // Quante frasi ha ogni coach per situazione (i testi sono in voci.py)
 const PHRASES = {
@@ -641,8 +677,9 @@ function makePlan(){
   if (chosen('activity') === 'circuit') {
     const work = clamp('work'), rest = clamp('rest');
     const n = Math.max(1, Math.round((clamp('total') * 60 + rest) / (work + rest)));
-    for (let i=1; i<=n; i++) { const info = `Giro ${i} di ${n}`; tracts.push({ type:'work', len:work, info }); if (i < n) tracts.push({ type:'rest', len:rest, info }); }
-    text = plural(n, 'giro', 'giri');
+    const names = exercises.map(x => EX[exKey(x)] || x.trim()).filter(Boolean);
+    for (let i=1; i<=n; i++) { const info = `Giro ${i} di ${n}`; tracts.push({ type:'work', len:work, info, ...(names.length && { name:names[(i-1) % names.length] }) }); if (i < n) tracts.push({ type:'rest', len:rest, info }); }
+    text = plural(n, 'giro', 'giri') + (names.length > 1 ? `, ${names.length} esercizi` : names.length ? ', ' + names[0] : '');
   } else if (chosen('kind') === 'steady') {
     tracts.push({ type:'steady', len:clamp('runMin') * 60, info:'' }); text = 'Corsa continua';
   } else if (chosen('kind') === 'reps') {
@@ -682,6 +719,11 @@ function build(plan){
     if ($('count3').checked) ['tre','due','uno'].forEach((w,k) => cues.push({ t:end-3+k, text:w }));
     const word = !next ? (plan.running && +$('talk').value ? ['finito', $('coach').value + '-fine-1'] : 'finito') : i === 0 ? 'via' : ANNOUNCE[next.type];
     if (word) cues.push({ t:end, text:word });
+    // Il nome del prossimo esercizio: all'inizio della pausa e durante la preparazione
+    if (next?.name && (i === 0 || (p.type === 'rest' && p.len >= 6))) {
+      const k = exKey(next.name), intro = p.len >= (i ? 8 : 10);
+      cues.push({ t:p.start + .4, ...(k ? { text:intro ? ['prossimo', 'x-' + k] : 'x-' + k } : { speak:(intro ? 'Prossimo: ' : '') + next.name }) });
+    }
     // Il mix finisce insieme alla tratta; nel circuito occupa la pausa e mai l'esercizio
     if (next && i && p.type !== 'work') mixes.push({ t:p.type === 'rest' ? p.start : end - Math.min(10, p.len/2), end });
   });
@@ -711,7 +753,7 @@ ticker.onmessage = () => running() && tick();
 function tick(){
   const now = (performance.now() - t0) / 1000;
   while (cueIndex < run.cues.length && run.cues[cueIndex].t <= now) {
-    const c = run.cues[cueIndex++]; if (now - c.t < .8) c.coach ? coachSays(c.coach, now) : say(c.text);
+    const c = run.cues[cueIndex++]; if (now - c.t < .8) c.coach ? coachSays(c.coach, now) : c.speak ? speak(c.speak) : say(c.text);
   }
   // musica bassa finché la voce parla
   duck(run.cues.some(c => now > c.t - .3 && now < c.t + .6) || performance.now() < talkUntil + 600);
@@ -732,7 +774,8 @@ function tick(){
   if (mix) levels();
   showCount(Math.ceil(left), p.len);
   const after = run.phases[run.phases.indexOf(p) + 1];
-  $('next').textContent = after ? `Poi: ${NAMES[after.type]} ${span(after.len)}` : '';
+  $('next').textContent = p.name || (after ? `Poi: ${after.name || NAMES[after.type]} ${span(after.len)}` : '');
+  $('next').classList.toggle('big', !!p.name);
   const live = [track.on && `${km(track.dist)} km`, pace() && `${mmss(pace())} /km`].filter(Boolean).join('  ·  ');
   $('live').textContent = live; $('live').hidden = !live;
   $('level').style.transform = `scaleY(${left / p.len})`;
@@ -758,6 +801,7 @@ function setState(s){
   state = s;
   $('go').textContent = { idle:'Inizia', running:'Pausa', paused:'Riprendi', done:'Ripeti' }[s];
   $('stop').hidden = !(s === 'running' || s === 'paused');
+  $('holdHint').hidden = !(s === 'running' && $('hold').checked);
   $('setup').disabled = $('filesBox').disabled = $('ttBox').disabled = !$('stop').hidden;
   document.body.classList.toggle('active', !$('stop').hidden);
   if (s === 'running') { showTab('train'); scrollTo(0, 0); }
@@ -867,6 +911,8 @@ function phrase(group){
   return bags[key].pop();
 }
 const maxPulse = () => +$('maxHr').value ? clamp('maxHr') : +$('age').value ? 208 - .7 * clamp('age') : 0; // stima di Tanaka
+let zoneSince = 0, lastZone = -999;
+const zoneFor = t => { const z = $('zone').value.split('-'); return t === 'steady' && z.length === 2 ? z.map(v => v / 100) : ZONES[t]; };
 const ZONES = { warm:[.5,.72], cool:[0,.72], recover:[0,.78], steady:[.65,.82], fast:[.78,.95] };
 const minutes = m => m === 1 ? ['minuto1'] : ['n' + m, 'minuti'];
 const spokenPace = s => [...minutes(Math.floor(s/60)), ...(s % 60 > 1 ? ['e', 'n' + s % 60, 'secondi'] : [])];
@@ -874,7 +920,7 @@ const spokenPace = s => [...minutes(Math.floor(s/60)), ...(s % 60 > 1 ? ['e', 'n
 function coachSays(p, now){
   const k = turn++ % 4, beat = $('sayBeat').checked ? bpm() : 0, avg = track.dist > 300 ? Math.round(track.time / track.dist * 1000) : 0;
   if (k % 2 === 1 && beat && !(k === 3 && avg)) {
-    const share = beat / maxPulse(), [lo, hi] = ZONES[p.type];
+    const share = beat / maxPulse(), [lo, hi] = zoneFor(p.type);
     if (!maxPulse()) return say(['battito', 'n' + beat, phrase(p.type)]);
     // dopo un cambio il cuore si adegua in ritardo: per 40 secondi niente giudizi
     if (now - p.start > 40 || (share >= lo && share <= hi)) return say(['battito', 'n' + beat, phrase(share > hi ? 'alto' : share < lo ? 'basso' : 'ok')]);
@@ -893,6 +939,12 @@ function follow(now, p){
   }
   if (!maxPulse() || bpm() < maxPulse() * (p.type === 'fast' ? 1 : .96)) highSince = now;
   else if (now - highSince > 15 && now - lastAlarm > 150 && quiet(now, 5)) { lastAlarm = now; say('pericolo'); }
+  // Zona scelta nelle Impostazioni: dopo il primo minuto, se resti fuori per 20 secondi la voce ti corregge (al massimo una volta al minuto)
+  const beat = bpm(), z = zoneFor(p.type);
+  if (p.type !== 'steady' || $('zone').value === '0' || !maxPulse() || !beat || now - p.start < 60) { zoneSince = now; return; }
+  const off = beat > z[1] * maxPulse() ? 'alto' : beat < z[0] * maxPulse() ? 'basso' : '';
+  if (!off) zoneSince = now;
+  else if (now - zoneSince > 20 && now - lastZone > 60 && quiet(now, 6)) { lastZone = now; say(['battito', 'n' + beat, phrase(off)]); }
 }
 
 /* ---------- GPS ---------- */
@@ -952,7 +1004,9 @@ const long = s => s >= 3600 ? `${Math.floor(s/3600)} h ${Math.round(s%3600/60)} 
 function drawLog(){
   const monday = new Date(); monday.setHours(0,0,0,0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
   const week = logs.filter(l => l.id >= +monday);
-  $('logSum').textContent = logs.length ? `Questa settimana: ${plural(week.length, 'allenamento', 'allenamenti')}, ${long(week.reduce((s,l) => s + l.done, 0))}` : 'Qui trovi gli allenamenti fatti, salvati solo su questo dispositivo.';
+  const goal = +$('goal').value;
+  $('logSum').textContent = logs.length ? `Questa settimana: ${goal ? `${week.length} di ${plural(goal, 'allenamento', 'allenamenti')}` : plural(week.length, 'allenamento', 'allenamenti')}, ${long(week.reduce((s,l) => s + l.done, 0))}${goal && week.length >= goal ? '. Obiettivo raggiunto!' : ''}` : 'Qui trovi gli allenamenti fatti, salvati solo su questo dispositivo.';
+  drawProgress(monday, goal);
   $('logList').replaceChildren(...[...logs].reverse().map(l => {
     const li = document.createElement('li'), t = document.createElement('span'), del = document.createElement('button');
     const when = new Date(l.id).toLocaleString('it-IT', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
@@ -968,6 +1022,30 @@ function drawLog(){
     li.append(t, open, del, box); return li;
   }));
 }
+// Ultime 8 settimane, totali e record. Solo numeri prodotti dall'app: l'HTML si può comporre direttamente
+function drawProgress(monday, goal){
+  if (!logs.length) return $('progress').replaceChildren();
+  const weeks = []; for (let k = 7; k >= 0; k--) {
+    const a = new Date(monday); a.setDate(a.getDate() - 7 * k); const b = new Date(a); b.setDate(b.getDate() + 7);
+    const w = logs.filter(l => l.id >= +a && l.id < +b); weeks.push({ a, n:w.length, min:Math.round(w.reduce((s,l) => s + l.done, 0) / 60) });
+  }
+  const top = Math.max(10, ...weeks.map(w => w.min)), H = 90;
+  let streak = 0; if (goal) for (let i = weeks.length - 1; i >= 0; i--) { if (weeks[i].n >= goal) streak++; else if (i < weeks.length - 1) break; }
+  let html = `<svg viewBox="0 0 320 ${H + 44}" role="img" aria-label="Minuti di allenamento nelle ultime 8 settimane">` + weeks.map((w, i) => {
+    const h = Math.max(w.min ? 3 : 0, w.min / top * H), x = i * 40 + 5;
+    return `<rect x="${x}" y="${(18 + H - h).toFixed(1)}" width="30" height="${h.toFixed(1)}" rx="3" fill="${i === 7 ? '#1b1a1f' : goal && w.n >= goal ? '#8ac665' : '#a8a299'}"><title>${w.n} allenamenti, ${w.min} minuti</title></rect>` +
+      (w.min ? `<text x="${x + 15}" y="${(13 + H - h).toFixed(1)}" text-anchor="middle">${w.min}</text>` : '') +
+      `<text x="${x + 15}" y="${H + 34}" text-anchor="middle">${i === 7 ? 'ora' : w.a.getDate() + '/' + (w.a.getMonth() + 1)}</text>`;
+  }).join('') + `<line x1="0" x2="320" y1="${H + 18.5}" y2="${H + 18.5}" stroke="#8b8680"/></svg><p class="note" style="margin:0">Minuti per settimana${goal ? ', in verde quelle con l\'obiettivo raggiunto' : ''}.</p>`;
+  if (streak > 1) html += `<p>Obiettivo raggiunto da <b>${streak} settimane</b> di fila.</p>`;
+  const runs = logs.filter(l => l.dist >= 1000), dist = logs.reduce((s,l) => s + (l.dist || 0), 0), best = (list, f) => list.reduce((a, l) => !a || f(l) > f(a) ? l : a, null);
+  const day = l => new Date(l.id).toLocaleDateString('it-IT', { day:'numeric', month:'short' });
+  const rec = [[best(logs, l => l.done), l => `Allenamento più lungo: <b>${long(l.done)}</b>`], [best(runs, l => l.dist), l => `Corsa più lunga: <b>${km(l.dist)} km</b>`],
+    [best(runs, l => -l.distTime / l.dist), l => `Miglior passo medio: <b>${mmss(Math.round(l.distTime / l.dist * 1000))} al km</b>`], [best(logs.filter(l => l.bestKm), l => -l.bestKm), l => `Chilometro più veloce: <b>${mmss(l.bestKm)}</b>`]];
+  html += `<p>In tutto: <b>${plural(logs.length, 'allenamento', 'allenamenti')}</b>, <b>${long(logs.reduce((s,l) => s + l.done, 0))}</b>${dist >= 100 ? `, <b>${km(dist)} km</b>` : ''}</p>`;
+  if (logs.length > 1) html += '<p>' + rec.filter(x => x[0]).map(([l, f]) => `${f(l)} (${day(l)})`).join('<br>') + '</p>';
+  $('progress').innerHTML = html;
+}
 const COLORS = { warm:'#ffd062', cool:'#ffd062', steady:'#a9dc86', fast:'#ff7a59', recover:'#8fd0ea', work:'#ff7a59', rest:'#8fd0ea' };
 // Testo e numeri sono tutti prodotti dall'app, quindi si può comporre l'HTML direttamente
 function drawRun(box, l, d){
@@ -982,6 +1060,10 @@ function drawRun(box, l, d){
       [lo+5, hi-5].map(b => `<line x1="0" x2="${W}" y1="${y(b)}" y2="${y(b)}" stroke="#d8d3cc"/><text x="${W+6}" y="${+y(b)+4}">${b}</text>`).join('') +
       `<path d="${line}" fill="none" stroke="#1b1a1f" stroke-width="2" stroke-linejoin="round"/>${bands(H + 4)}<text x="0" y="${H+28}">0:00</text><text x="${W}" y="${H+28}" text-anchor="end">${mmss(d.done)}</text></svg>`;
   } else html += `<h3>Tratte</h3><svg viewBox="0 0 360 30" role="img" aria-label="Tratte">${bands(0)}<text x="0" y="26">0:00</text><text x="${W}" y="26" text-anchor="end">${mmss(d.done)}</text></svg>`;
+  if (d.maxHr && beats.length > 1) {
+    const secs = [0,0,0,0,0,0]; for (const b of beats) secs[[.5,.6,.7,.8,.9].filter(z => b.b / d.maxHr >= z).length] += 5;
+    html += '<h3>Tempo per zona di battito</h3><p>' + ['Sotto il 50%','Zona 1 (50–60%)','Zona 2 (60–70%)','Zona 3 (70–80%)','Zona 4 (80–90%)','Zona 5 (oltre il 90%)'].map((n, i) => secs[i] ? `${n}: <b>${mmss(secs[i])}</b>` : '').filter(Boolean).join('<br>') + '</p>';
+  }
   html += `<p class="note">${[...new Set(d.tracts.map(p => p.type))].map(k => `<i style="background:${COLORS[k]}"></i>${NAMES[k]}`).join(' ')}</p>`;
   if (d.splits.length) html += `<h3>Chilometri</h3><p>${d.splits.map((s,i) => `${i+1}: <b>${mmss(s)}</b>`).join(' &nbsp; ')}</p>`;
   if (path.length > 2) {
@@ -1006,6 +1088,7 @@ function saveRecord(at){
   if (!record) return;
   record.done = Math.min(record.planned, Math.max(0, Math.floor(at - PREP)));
   if (record.done < 5) return; // solo i tocchi per sbaglio restano fuori
+  if (track.splits.length) record.bestKm = Math.min(...track.splits);
   if (track.dist > 20) { record.dist = Math.round(track.dist); record.distTime = Math.round(track.time); }
   if (detail) { detail.splits = track.splits; detail.done = record.done; try { runsStore('readwrite')?.put(detail); } catch {} }
   logs = [...logs.filter(l => l.id !== record.id), record]; store.set('log', JSON.stringify(logs));
@@ -1017,7 +1100,7 @@ addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => document.hidden && saveNow());
 $('backup').onclick = async () => {
   await runsReady; const runs = []; for (const l of logs) { const d = await readRun(l.id); if (d) runs.push(d); }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app:'trenta-e-dieci', logs, runs })], { type:'application/json' }));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app:'trenta-e-dieci', logs, runs, presets })], { type:'application/json' }));
   a.download = `allenamenti-${new Date().toISOString().slice(0,10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   $('backupNote').textContent = `Copia preparata: ${plural(logs.length, 'allenamento', 'allenamenti')}.`;
 };
@@ -1028,9 +1111,11 @@ $('restoreFile').onchange = async e => {
     const c = JSON.parse(await f.text()), num = v => Number.isFinite(v);
     if (c.app !== 'trenta-e-dieci' || !Array.isArray(c.logs) || !Array.isArray(c.runs)) throw 0;
     // il dettaglio finisce nell'HTML: si accettano solo numeri e tipi di tratta noti
-    const okRun = d => num(d.id) && num(d.done) && d.splits.every(num) && d.tracts.every(p => NAMES[p.type] && num(p.t) && num(p.len)) && d.samples.every(p => num(p.t) && [p.b, p.d, p.lat, p.lon].every(v => v == null || num(v)));
-    const fresh = c.logs.filter(l => num(l.id) && num(l.done) && num(l.planned) && !logs.some(x => x.id === l.id));
+    const okRun = d => num(d.id) && num(d.done) && d.splits.every(num) && d.tracts.every(p => NAMES[p.type] && num(p.t) && num(p.len)) && (d.maxHr == null || num(d.maxHr)) && d.samples.every(p => num(p.t) && [p.b, p.d, p.lat, p.lon].every(v => v == null || num(v)));
+    const fresh = c.logs.filter(l => num(l.id) && num(l.done) && num(l.planned) && [l.dist, l.distTime, l.bestKm, l.beats, l.reads, l.max].every(v => v == null || num(v)) && typeof l.what === 'string' && !logs.some(x => x.id === l.id));
     await runsReady; for (const d of c.runs) if (fresh.some(l => l.id === d.id) && okRun(d)) runsStore('readwrite')?.put(d);
+    for (const x of Array.isArray(c.presets) ? c.presets : []) if (typeof x?.name === 'string' && x.cfg && typeof x.cfg === 'object' && !presets.some(y => y.name === x.name)) presets.push({ name:x.name.slice(0, 30), cfg:x.cfg });
+    store.set('presets', JSON.stringify(presets)); drawPresets();
     logs = [...logs, ...fresh].sort((a, b) => a.id - b.id); store.set('log', JSON.stringify(logs)); drawLog();
     $('backupNote').textContent = fresh.length ? `Aggiunti: ${plural(fresh.length, 'allenamento', 'allenamenti')}.` : 'Questi allenamenti ci sono già tutti.';
   } catch { $('backupNote').textContent = 'Questo file non è una copia dei tuoi allenamenti.'; }
@@ -1040,7 +1125,7 @@ function preview(){
   PREP = +$('prep').value; speaker.gain.value = $('voiceVol').value / 100;
   $('coachLink').textContent = `Coach: ${$('coach').selectedOptions[0].text} (cambia)`;
   const p = makePlan();
-  $('circuitBox').hidden = p.running; $('runBox').hidden = !p.running;
+  $('circuitBox').hidden = $('exBox').hidden = p.running; $('runBox').hidden = !p.running;
   document.querySelectorAll('[data-kind]').forEach(e => e.hidden = e.dataset.kind !== chosen('kind'));
   $('plan').textContent = `${p.text}, ${mmss(p.length)} in tutto.` + (p.running ? '' : ' Si chiude con un esercizio, non con una pausa.');
   $('coachNote').textContent = { mo:'Ti carica e ti fa i complimenti.', es:'Consigli su postura, respiro e passo.', pr:'Poche parole, precise ed esigenti.' }[$('coach').value] + ' Con l\'età e l\'orologio ti dice se il battito è giusto per la tratta.';
@@ -1048,24 +1133,69 @@ function preview(){
   if (state === 'idle') {
     document.body.dataset.phase = 'idle'; showCount(p.tracts[0].len, p.tracts[0].len); $('level').style.transform = '';
     $('phase').textContent = 'Pronto'; $('round').textContent = p.running && chosen('kind') === 'steady' ? '' : p.text; $('left').textContent = mmss(p.length);
-    $('next').textContent = p.running ? 'Si parte con: ' + NAMES[p.tracts[0].type] : '';
+    $('next').classList.remove('big'); $('next').textContent = p.running ? 'Si parte con: ' + NAMES[p.tracts[0].type] : p.tracts[0].name ? 'Si parte con: ' + p.tracts[0].name : '';
   }
 }
 /* Impostazioni e tratte personalizzate */
 const DURATIONS = [15,30,45,60,75,90,105,120,150,180,210,240,270,300,360,420,480,540,600,720,900,1200,1500,1800,2700,3600];
-const FIELDS = ['total','work','rest','runMin','warm','reps','fast','recover','cool','loops','coach','talk','age','maxHr','prep','duckTo','voiceVol'];
-const CHECKS = ['count3','vibra','awake','sayKm','sayBeat'];
+const FIELDS = ['total','work','rest','runMin','warm','reps','fast','recover','cool','loops','coach','talk','age','maxHr','prep','duckTo','voiceVol','zone'];
+const WORKOUT = ['total','work','rest','runMin','warm','reps','fast','recover','cool','loops'];
+const CHECKS = ['count3','vibra','awake','sayKm','sayBeat','hold'];
 const options = (v, none) => (none ? '<option value="0">Nessuno</option>' : '') + DURATIONS.map(d => `<option value="${d}"${d === v ? ' selected' : ''}>${d < 60 ? d + ' s' : mmss(d) + ' min'}</option>`).join('');
 let custom = [{ type:'steady', len:300 }, { type:'fast', len:120 }, { type:'recover', len:120 }, { type:'fast', len:60 }, { type:'recover', len:90 }, { type:'steady', len:300 }];
 document.querySelectorAll('.dur').forEach(e => e.innerHTML = options(+e.dataset.v, 'none' in e.dataset));
-try {
-  const c = JSON.parse(store.get('cfg')) || {};
+function applyCfg(c){
   for (const id of FIELDS) if (c[id] !== undefined) $(id).value = c[id];
-  for (const id of CHECKS) if (id in c) $(id).checked = c[id];
+  for (const id of CHECKS) if (id in c) $(id).checked = !!c[id];
   for (const n of ['activity','kind']) { const e = document.querySelector(`input[name=${n}][value="${c[n]}"]`); if (e) e.checked = true; }
-  if (c.custom?.length) custom = c.custom.filter(t => NAMES[t.type] && DURATIONS.includes(t.len));
-} catch {}
-function save(){ store.set('cfg', JSON.stringify({ ...Object.fromEntries(FIELDS.map(id => [id, $(id).value])), ...Object.fromEntries(CHECKS.map(id => [id, $(id).checked])), activity:chosen('activity'), kind:chosen('kind'), custom })); }
+  if (c.custom?.length) { const ok = c.custom.filter(t => NAMES[t.type] && DURATIONS.includes(t.len)).map(t => ({ type:t.type, len:t.len })); if (ok.length) custom = ok; }
+  if (Array.isArray(c.exercises)) exercises = c.exercises.filter(x => typeof x === 'string').slice(0, 30).map(x => x.slice(0, 30));
+}
+try { applyCfg(JSON.parse(store.get('cfg')) || {}); } catch {}
+const workout = () => ({ ...Object.fromEntries(WORKOUT.map(id => [id, $(id).value])), activity:chosen('activity'), kind:chosen('kind'), custom, exercises });
+function save(){ store.set('cfg', JSON.stringify({ ...Object.fromEntries(FIELDS.map(id => [id, $(id).value])), ...Object.fromEntries(CHECKS.map(id => [id, $(id).checked])), ...workout() })); }
+/* Esercizi del circuito: a ogni giro tocca al successivo */
+$('exNames').replaceChildren(...Object.values(EX).sort().map(n => new Option(n)));
+function drawExercises(){
+  $('exList').replaceChildren(...exercises.map((name, i) => {
+    const row = document.createElement('div'), inp = document.createElement('input'), del = document.createElement('button');
+    row.className = 'tract ex'; inp.type = 'text'; inp.value = name; inp.maxLength = 30; inp.setAttribute('list', 'exNames'); inp.placeholder = 'Scegli o scrivi'; inp.ariaLabel = `Esercizio ${i+1}`; inp.autocomplete = 'off';
+    inp.oninput = () => exercises[i] = inp.value;
+    del.type = 'button'; del.textContent = '×'; del.ariaLabel = `Togli esercizio ${i+1}`;
+    del.onclick = () => { exercises.splice(i, 1); drawExercises(); save(); preview(); };
+    row.append(inp, del); return row;
+  }));
+  $('exNote').textContent = exercises.length ? 'A ogni giro tocca all\'esercizio successivo, poi si ricomincia dal primo. La voce lo annuncia durante la pausa.' : 'Facoltativo: dai un nome agli esercizi e la voce ti dice quale fare.';
+}
+$('addEx').onclick = () => { if (exercises.length < 30) exercises.push(''); drawExercises(); $('exList').lastChild?.firstChild.focus(); };
+drawExercises();
+/* Allenamenti salvati: tempi, esercizi, tratte e musica sotto un nome */
+let presets = []; try { presets = (JSON.parse(store.get('presets')) || []).filter(x => typeof x?.name === 'string' && x.cfg); } catch {}
+function drawPresets(pick){
+  $('presetPick').hidden = !presets.length;
+  $('preset').replaceChildren(new Option('Scegli…', ''), ...presets.map((x, i) => new Option(x.name, i)));
+  $('preset').value = pick ?? ''; const x = presets[$('preset').value];
+  $('delPreset').hidden = !x; if (x) $('delPreset').textContent = `Togli «${x.name}»`;
+}
+$('preset').onchange = () => {
+  const x = presets[$('preset').value]; drawPresets($('preset').value); if (!x) return;
+  applyCfg({ ...Object.fromEntries(Object.entries(x.cfg).filter(([k]) => WORKOUT.includes(k) || ['activity','kind','custom','exercises'].includes(k))) });
+  for (const id of WORKOUT) if ($(id).type === 'number') $(id).value = clamp(id);
+  drawTracts(); drawExercises(); $('presetName').value = x.name;
+  const src = ['yt','tt','files'].includes(x.cfg.source) ? x.cfg.source : source, link = typeof x.cfg.url === 'string' && parseLink(x.cfg.url) ? x.cfg.url : null;
+  const newLink = link !== null && link !== $('url').value; if (newLink) $('url').value = link;
+  if (src !== source) { document.querySelector(`input[name=source][value=${src}]`).checked = true; setSource(src); } else if (newLink && source === 'yt') loadMusic();
+};
+$('savePreset').onclick = () => {
+  const name = $('presetName').value.trim(); if (!name) return $('presetNote').textContent = 'Scrivi un nome per questo allenamento.';
+  const x = { name, cfg:{ ...JSON.parse(JSON.stringify(workout())), source, url:$('url').value } }, old = presets.findIndex(y => y.name.toLowerCase() === name.toLowerCase());
+  old < 0 ? presets.push(x) : presets[old] = x; store.set('presets', JSON.stringify(presets)); drawPresets(String(old < 0 ? presets.length - 1 : old));
+  $('presetNote').textContent = old < 0 ? `Salvato «${name}»: lo trovi in alto, in I miei allenamenti.` : `Aggiornato «${name}».`;
+};
+$('delPreset').onclick = () => { const i = +$('preset').value; if (!presets[i]) return; $('presetNote').textContent = `Tolto «${presets[i].name}».`; presets.splice(i, 1); store.set('presets', JSON.stringify(presets)); drawPresets(); };
+drawPresets();
+$('goal').value = ['2','3','4','5','6','7'].includes(store.get('goal')) ? store.get('goal') : '0';
+$('goal').onchange = () => { store.set('goal', $('goal').value); drawLog(); };
 function drawTracts(){
   $('tracts').innerHTML = custom.map((t,i) => `<div class="tract"><select data-i="${i}" data-f="type" aria-label="Tipo tratta ${i+1}">${['steady','fast','recover','warm','cool'].map(k => `<option value="${k}"${k === t.type ? ' selected' : ''}>${NAMES[k]}</option>`).join('')}</select><select data-i="${i}" data-f="len" aria-label="Durata tratta ${i+1}">${options(t.len)}</select><button type="button" data-del="${i}" aria-label="Togli tratta ${i+1}"${custom.length === 1 ? ' disabled' : ''}>×</button></div>`).join('');
 }
@@ -1083,17 +1213,19 @@ function showTab(t){
 document.querySelectorAll('input[name=tab]').forEach(e => e.onchange = () => showTab(e.value));
 $('coachLink').onclick = () => { showTab('prefs'); $('coach').focus(); };
 $('reset').onclick = () => {
-  if (!confirm('Torno alle impostazioni iniziali? Si perdono anche le tratte che hai creato. Allenamenti, playlist e brani restano.')) return;
-  for (const k of ['cfg','mix','shuffle','songLen','gps','brand','vol']) try { localStorage.removeItem(k); } catch {}
+  if (!confirm('Torno alle impostazioni iniziali? Si perdono anche le tratte e gli esercizi dell\'allenamento attuale. Registro, allenamenti salvati, playlist e brani restano.')) return;
+  for (const k of ['cfg','mix','shuffle','songLen','gps','brand','vol','goal']) try { localStorage.removeItem(k); } catch {}
   location.reload();
 };
 $('gps').checked = store.get('gps') !== '0';
 $('gps').addEventListener('change', () => store.set('gps', $('gps').checked ? '1' : '0'));
 drawTracts();
 function finish(){
-  saveRecord(run.end); record = detail = null; stopGps(); drawLog();
+  saveRecord(run.end);
+  const sum = [record?.dist && `${km(record.dist)} km`, record?.dist && `${mmss(Math.round(record.distTime / record.dist * 1000))} al km`, record?.reads && `battito medio ${Math.round(record.beats / record.reads)}`].filter(Boolean).join('  ·  ');
+  record = detail = null; stopGps(); drawLog();
   endMix();
-  document.body.dataset.phase = 'done'; $('count').textContent = '0'; $('phase').textContent = 'Finito'; $('next').textContent = ''; $('left').textContent = '0:00';
+  document.body.dataset.phase = 'done'; $('count').textContent = '0'; $('phase').textContent = 'Finito'; $('next').classList.remove('big'); $('next').textContent = sum; $('left').textContent = '0:00';
   setState('done');
   setTimeout(() => { if (!running()) { music(false); duck(false); } }, 1500);
 }
@@ -1103,13 +1235,25 @@ $('go').onclick = () => {
   track.last = null; // in pausa il percorso non conta
   if (state === 'paused') t0 += performance.now() - pausedAt;
   else { const p = makePlan(); run = build(p); record = { id:Date.now(), what:(p.running ? 'Corsa: ' : 'Circuito: ') + p.text.replace('Corsa continua', 'a tempo'), planned:p.length, running:p.running, prep:PREP };
-    detail = { id:record.id, tracts:run.phases.slice(1).map(x => ({ type:x.type, t:x.start - PREP, len:x.len })), samples:[], splits:[] };
-    turn = 0; highSince = 0; lastAlarm = -999; startGps();
+    detail = { id:record.id, tracts:run.phases.slice(1).map(x => ({ type:x.type, t:x.start - PREP, len:x.len })), samples:[], splits:[], ...(maxPulse() && { maxHr:Math.round(maxPulse()) }) };
+    turn = 0; highSince = zoneSince = 0; lastAlarm = lastZone = -999; startGps();
     for (const c of run.cues) if (c.text) [c.text].flat().forEach(w => ensure(w).catch(() => {})); cueIndex = mixIndex = 0; current = null; t0 = performance.now(); }
   navigator.storage?.persist?.().catch(() => {}); // chiede a Chrome di non cancellare il registro
   setState('running'); music(true); unlockSecond(); tick();
 };
 $('stop').onclick = () => { saveRecord(((state === 'paused' ? pausedAt : performance.now()) - t0) / 1000); record = detail = null; stopGps(); drawLog(); setState('idle'); endMix(); hush(); music(false); duck(false); preview(); };
+// Blocco tocchi: durante l'allenamento i due pulsanti rispondono solo a una pressione di 2 secondi
+// (i comandi da tastiera, auricolari e schermata di blocco passano sempre: non sono tocchi per sbaglio)
+const mustHold = () => $('hold').checked && state === 'running';
+for (const b of [$('go'), $('stop')]) {
+  const act = b.onclick; let timer, swallow = false;
+  const cancel = () => { clearTimeout(timer); b.classList.remove('holding'); };
+  b.onclick = e => { if (swallow) return swallow = false; if (e.detail && mustHold()) return; act(); };
+  b.addEventListener('pointerdown', () => { swallow = false; if (!mustHold()) return; b.classList.add('holding'); timer = setTimeout(() => { cancel(); swallow = true; navigator.vibrate?.(80); act(); }, 2000); });
+  for (const n of ['pointerup','pointerleave','pointercancel']) b.addEventListener(n, cancel);
+  b.addEventListener('contextmenu', e => { if (b.classList.contains('holding') || mustHold()) e.preventDefault(); });
+}
+$('hold').addEventListener('change', () => $('holdHint').hidden = !mustHold());
 $('vol').oninput = () => { store.set('vol', $('vol').value); levels(); };
 $('mix').checked = store.get('mix') !== '0';
 const songUi = () => {
