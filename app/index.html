@@ -81,6 +81,8 @@ summary{cursor:pointer;min-height:44px;padding:12px 0;font-size:15px;color:var(-
 #diary{font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;max-height:220px;overflow:auto;margin:0 0 12px}
 #track{font-weight:600;margin:0 0 12px}
 .buttons{display:flex;gap:12px;justify-content:center}
+#jump{margin-top:10px}
+#jump button{min-height:44px;font-size:16px;padding:0 18px;border-width:1px}
 button{font:600 18px/1 Saira,system-ui,sans-serif;min-height:52px;padding:0 26px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
 button.main{background:var(--ink);color:var(--inv);min-width:170px}
 aside button.main{background:var(--coral);border-color:var(--coral);color:#2a120a;width:100%}
@@ -154,6 +156,7 @@ body.active aside>[data-tab=music]{display:block!important}
   <p class="next" id="next"></p>
   <p class="next" id="live" hidden></p>
   <div class="buttons"><button class="main" id="go">Inizia</button><button id="stop" hidden>Termina</button></div>
+  <div class="buttons" id="jump" hidden><button type="button" id="back" aria-label="Torna indietro di un passo">‹ Indietro</button><button type="button" id="skip" aria-label="Salta al passo successivo">Avanti ›</button></div>
   <p class="next" id="holdHint" style="font-size:14px;min-height:0" hidden>Blocco attivo: tieni premuto 2 secondi</p>
 </main>
 <aside>
@@ -163,9 +166,16 @@ body.active aside>[data-tab=music]{display:block!important}
     <label><input type="radio" name="tab" value="log"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8M12 20V5M19 20v-5M3 20h18"/></svg>Registro</span></label>
     <label><input type="radio" name="tab" value="prefs"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h1M11 12h9M4 18h7M17 18h3"/><circle cx="16" cy="6" r="2.5"/><circle cx="8" cy="12" r="2.5"/><circle cx="14" cy="18" r="2.5"/></svg>Impostazioni</span></label>
   </nav>
+  <section id="today" data-tab="train" class="extra">
+    <h2>Allenati adesso</h2>
+    <p id="todayWhy" style="margin:0 0 4px"></p>
+    <p id="todayName" style="margin:0 0 14px;font-size:20px;font-weight:600"></p>
+    <button type="button" class="main" id="todayGo">Inizia questo</button>
+    <button type="button" class="small" id="todaySet" style="margin:10px 0 0">Imposta senza iniziare</button>
+  </section>
   <fieldset id="setup" data-tab="train">
     <h2>Allenamento</h2>
-    <label id="presetPick" style="margin-bottom:16px" hidden>I miei allenamenti<select id="preset"></select></label>
+    <label id="presetPick" style="margin-bottom:16px">Formati pronti e allenamenti salvati<select id="preset"></select></label>
     <div class="seg" role="radiogroup" aria-label="Attività">
       <label><input type="radio" name="activity" value="circuit" checked><span>Circuito</span></label>
       <label><input type="radio" name="activity" value="run"><span>Corsa</span></label>
@@ -206,7 +216,7 @@ body.active aside>[data-tab=music]{display:block!important}
     <button type="button" class="small" id="musicLink" style="margin:12px 0 0"></button>
     <details id="presetSave"><summary>Salva questo allenamento</summary>
       <div class="link" style="margin-bottom:12px"><label>Nome<input type="text" id="presetName" maxlength="30" placeholder="Es. Gambe 20 minuti" autocomplete="off"></label><button type="button" id="savePreset">Salva</button></div>
-      <p class="note" id="presetNote" role="status" style="margin:0 0 12px">Salva tempi, esercizi, tratte e musica: poi lo ritrovi in alto.</p>
+      <p class="note" id="presetNote" role="status" style="margin:0 0 12px">Salva tempi, esercizi, tratte e musica: poi lo ritrovi in alto, tra gli allenamenti salvati.</p>
       <button type="button" class="small" id="delPreset" hidden></button>
     </details>
   </fieldset>
@@ -788,7 +798,7 @@ function tick(){
   duck(run.cues.some(c => now > c.t - .3 && now < c.t + .6) || performance.now() < talkUntil + 600);
   if (now >= run.end) return finish();
   if (record) sample(now);
-  if (record && now - PREP - (record.done || 0) >= 10) saveRecord(now);
+  if (record && now - PREP - (record.skip || 0) - (record.done || 0) >= 10) saveRecord(now);
   const p = run.phases.find(p => now < p.start + p.len), left = p.start + p.len - now;
   document.body.dataset.phase = p.type;
   if (current && current !== p && $('vibra').checked) navigator.vibrate?.(p.type === 'rest' || p.type === 'recover' ? [200,120,200] : 500);
@@ -812,6 +822,19 @@ function tick(){
   $('round').textContent = p.info;
   $('left').textContent = mmss(Math.ceil(run.end - Math.max(now, PREP)));
 }
+// Avanti e Indietro: spostano l'orologio all'inizio del passo dopo, di questo o (nei primi 3 secondi) di quello prima
+function jump(dir){
+  if (!running() || !run) return;
+  const now = clock(), i = run.phases.findIndex(p => now < p.start + p.len); if (i < 0) return;
+  const p = run.phases[i], target = dir > 0 ? p.start + p.len : now - p.start > 3 || !i ? p.start : run.phases[i-1].start;
+  t0 -= (target - now) * 1000; hush(); track.last = null; // il GPS riparte dal punto in cui sei
+  cueIndex = run.cues.findIndex(c => c.t >= target); if (cueIndex < 0) cueIndex = run.cues.length;
+  mixIndex = run.mixes.findIndex(m => m.end > target + 1); if (mixIndex < 0) mixIndex = run.mixes.length;
+  if (record) record.skip = (record.skip || 0) + Math.max(target, PREP) - Math.max(now, PREP); // il tempo saltato non conta come fatto
+  tick();
+}
+$('skip').onclick = () => jump(1); $('back').onclick = () => jump(-1);
+if ('mediaSession' in navigator) for (const [a, d] of [['nexttrack', 1], ['previoustrack', -1]]) try { navigator.mediaSession.setActionHandler(a, () => jump(d)); } catch {}
 const span = s => s < 60 ? s + ' s' : mmss(s);
 function showCount(s, len){ $('count').textContent = len >= 60 ? mmss(s) : s; $('count').classList.toggle('long', len >= 60); }
 // Nelle tratte lunghe sfuma anche quando il brano sta per finire da solo
@@ -831,6 +854,7 @@ function setState(s){
   $('go').textContent = { idle:'Inizia', running:'Pausa', paused:'Riprendi', done:'Ripeti' }[s];
   $('stop').hidden = !(s === 'running' || s === 'paused');
   $('holdHint').hidden = !(s === 'running' && $('hold').checked);
+  $('jump').hidden = s !== 'running' || $('hold').checked; // con il blocco tocchi attivo non si salta per sbaglio
   $('setup').disabled = $('filesBox').disabled = $('ttBox').disabled = !$('stop').hidden;
   document.body.classList.toggle('active', !$('stop').hidden);
   if (s === 'running') { showTab('train'); scrollTo(0, 0); }
@@ -1035,7 +1059,7 @@ function drawLog(){
   const week = logs.filter(l => l.id >= +monday);
   const goal = +$('goal').value;
   $('logSum').textContent = logs.length ? `Questa settimana: ${goal ? `${week.length} di ${plural(goal, 'allenamento', 'allenamenti')}` : plural(week.length, 'allenamento', 'allenamenti')}, ${long(week.reduce((s,l) => s + l.done, 0))}${goal && week.length >= goal ? '. Obiettivo raggiunto!' : ''}` : 'Qui trovi gli allenamenti fatti, salvati solo su questo dispositivo.';
-  drawProgress(monday, goal);
+  drawProgress(monday, goal); drawToday();
   $('logList').replaceChildren(...[...logs].reverse().map(l => {
     const li = document.createElement('li'), t = document.createElement('span'), del = document.createElement('button');
     const when = new Date(l.id).toLocaleString('it-IT', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
@@ -1115,7 +1139,7 @@ function drawRun(box, l, d){
 // Salva ogni 10 secondi, così resta traccia anche se il telefono chiude l'app
 function saveRecord(at){
   if (!record) return;
-  record.done = Math.min(record.planned, Math.max(0, Math.floor(at - PREP)));
+  record.done = Math.min(record.planned, Math.max(0, Math.floor(at - PREP - (record.skip || 0))));
   if (record.done < 5) return; // solo i tocchi per sbaglio restano fuori
   if (track.splits.length) record.bestKm = Math.min(...track.splits);
   if (track.dist > 20) { record.dist = Math.round(track.dist); record.distTime = Math.round(track.time); }
@@ -1201,28 +1225,62 @@ $('addEx').onclick = () => { if (exercises.length < 30) exercises.push(''); draw
 drawExercises();
 /* Allenamenti salvati: tempi, esercizi, tratte e musica sotto un nome */
 let presets = []; try { presets = (JSON.parse(store.get('presets')) || []).filter(x => typeof x?.name === 'string' && x.cfg); } catch {}
+// Formati pronti: cambiano solo tempi e tipo di allenamento, non esercizi e musica
+const BUILTIN = [
+  { name:'Tabata: 8 giri da 20 secondi', cfg:{ activity:'circuit', total:4, work:20, rest:10 } },
+  { name:'Classico 30 e 10, 10 minuti', cfg:{ activity:'circuit', total:10, work:30, rest:10 } },
+  { name:'HIIT 40 e 20, 15 minuti', cfg:{ activity:'circuit', total:15, work:40, rest:20 } },
+  { name:'A minuti: 45 e 15, 10 minuti', cfg:{ activity:'circuit', total:10, work:45, rest:15 } },
+  { name:'Forza 60 e 30, 12 minuti', cfg:{ activity:'circuit', total:12, work:60, rest:30 } },
+  { name:'Corsa facile, 30 minuti', cfg:{ activity:'run', kind:'steady', runMin:30 } },
+  { name:'Ripetute: 6 da 1 minuto', cfg:{ activity:'run', kind:'reps', warm:600, reps:6, fast:60, recover:90, cool:300 } },
+  { name:'Ripetute lunghe: 4 da 4 minuti', cfg:{ activity:'run', kind:'reps', warm:600, reps:4, fast:240, recover:180, cool:300 } },
+  { name:'Cambi di ritmo, 23 minuti', cfg:{ activity:'run', kind:'tracts', loops:1, custom:[['steady',300],['fast',60],['recover',120],['fast',120],['recover',120],['fast',60],['recover',120],['fast',120],['recover',60],['steady',300]].map(([type, len]) => ({ type, len })) } },
+];
+const presetAt = v => v[0] === 'b' ? BUILTIN[v.slice(1)] : presets[v.slice(1)];
 function drawPresets(pick){
-  $('presetPick').hidden = !presets.length;
-  $('preset').replaceChildren(new Option('Scegli…', ''), ...presets.map((x, i) => new Option(x.name, i)));
-  $('preset').value = pick ?? ''; const x = presets[$('preset').value];
+  const group = (label, list, k) => { const g = document.createElement('optgroup'); g.label = label; g.append(...list.map((x, i) => new Option(x.name, k + i))); return g; };
+  $('preset').replaceChildren(new Option('Scegli…', ''), ...(presets.length ? [group('Salvati da te', presets, 'u')] : []), group('Formati pronti', BUILTIN, 'b'));
+  $('preset').value = pick ?? ''; const x = $('preset').value[0] === 'u' && presetAt($('preset').value);
   $('delPreset').hidden = !x; if (x) $('delPreset').textContent = `Togli «${x.name}»`;
 }
-$('preset').onchange = () => {
-  const x = presets[$('preset').value]; drawPresets($('preset').value); if (!x) return;
+function usePreset(x){
   applyCfg({ ...Object.fromEntries(Object.entries(x.cfg).filter(([k]) => WORKOUT.includes(k) || ['activity','kind','custom','exercises'].includes(k))) });
   for (const id of WORKOUT) if ($(id).type === 'number') $(id).value = clamp(id);
-  drawTracts(); drawExercises(); $('presetName').value = x.name;
+  drawTracts(); drawExercises(); save(); preview();
   const src = ['yt','tt','files'].includes(x.cfg.source) ? x.cfg.source : source, link = typeof x.cfg.url === 'string' && parseLink(x.cfg.url) ? x.cfg.url : null;
   const newLink = link !== null && link !== $('url').value; if (newLink) $('url').value = link;
   if (src !== source) { document.querySelector(`input[name=source][value=${src}]`).checked = true; setSource(src); } else if (newLink && source === 'yt') loadMusic();
+}
+$('preset').onchange = () => {
+  const v = $('preset').value, x = v && presetAt(v); drawPresets(v); if (!x) return;
+  usePreset(x); if (v[0] === 'u') $('presetName').value = x.name;
 };
+// La proposta del giorno: alterna corsa e circuito e tiene conto dei giorni di pausa
+let proposal = null;
+function drawToday(){
+  const day = t => new Date(t).setHours(0,0,0,0), last = logs.at(-1), days = last ? Math.round((day(Date.now()) - day(last.id)) / 864e5) : 0;
+  const mine = run => presets.find(x => (x.cfg.activity === 'run') === run), lastRun = logs.findLast(l => l.running);
+  let x, why;
+  if (!last) { x = BUILTIN[1]; why = 'Per cominciare, un circuito semplice.'; }
+  else if (days === 0) { x = BUILTIN[0]; why = 'Oggi ti sei già allenato. Se hai ancora voglia, bastano 4 minuti.'; }
+  else if (days > 4) { x = BUILTIN[last.running ? 1 : 5]; why = `Sono passati ${days} giorni dall'ultimo allenamento: riparti con calma.`; }
+  else if (last.running) { x = mine(false) || BUILTIN[2]; why = 'L\'ultima volta hai corso: oggi tocca al circuito.'; }
+  else { x = mine(true) || BUILTIN[lastRun && /a tempo/.test(lastRun.what) ? 6 : 5]; why = 'L\'ultima volta hai fatto il circuito: oggi si corre.'; }
+  const monday = new Date(); monday.setHours(0,0,0,0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  const left = +$('goal').value - logs.filter(l => l.id >= +monday).length;
+  if (+$('goal').value && left > 0 && days !== 0) why += ` Per l'obiettivo della settimana ${left === 1 ? 'manca' : 'mancano'} ${plural(left, 'allenamento', 'allenamenti')}.`;
+  proposal = x; $('todayWhy').textContent = why; $('todayName').textContent = x.name;
+}
+$('todaySet').onclick = () => { usePreset(proposal); drawPresets(); $('setup').scrollIntoView({ behavior:'smooth' }); };
+$('todayGo').onclick = () => { if (state !== 'idle' && state !== 'done') return; usePreset(proposal); drawPresets(); $('go').click(); };
 $('savePreset').onclick = () => {
   const name = $('presetName').value.trim(); if (!name) return $('presetNote').textContent = 'Scrivi un nome per questo allenamento.';
   const x = { name, cfg:{ ...JSON.parse(JSON.stringify(workout())), source, url:$('url').value } }, old = presets.findIndex(y => y.name.toLowerCase() === name.toLowerCase());
-  old < 0 ? presets.push(x) : presets[old] = x; store.set('presets', JSON.stringify(presets)); drawPresets(String(old < 0 ? presets.length - 1 : old));
+  old < 0 ? presets.push(x) : presets[old] = x; store.set('presets', JSON.stringify(presets)); drawPresets('u' + (old < 0 ? presets.length - 1 : old)); drawToday();
   $('presetNote').textContent = old < 0 ? `Salvato «${name}»: lo trovi in alto, in I miei allenamenti.` : `Aggiornato «${name}».`;
 };
-$('delPreset').onclick = () => { const i = +$('preset').value; if (!presets[i]) return; $('presetNote').textContent = `Tolto «${presets[i].name}».`; presets.splice(i, 1); store.set('presets', JSON.stringify(presets)); drawPresets(); };
+$('delPreset').onclick = () => { const i = +$('preset').value.slice(1); if ($('preset').value[0] !== 'u' || !presets[i]) return; $('presetNote').textContent = `Tolto «${presets[i].name}».`; presets.splice(i, 1); store.set('presets', JSON.stringify(presets)); drawPresets(); drawToday(); };
 drawPresets();
 $('goal').value = ['2','3','4','5','6','7'].includes(store.get('goal')) ? store.get('goal') : '0';
 $('goal').onchange = () => { store.set('goal', $('goal').value); drawLog(); };
@@ -1284,7 +1342,7 @@ for (const b of [$('go'), $('stop')]) {
   for (const n of ['pointerup','pointerleave','pointercancel']) b.addEventListener(n, cancel);
   b.addEventListener('contextmenu', e => { if (b.classList.contains('holding') || mustHold()) e.preventDefault(); });
 }
-$('hold').addEventListener('change', () => $('holdHint').hidden = !mustHold());
+$('hold').addEventListener('change', () => { $('holdHint').hidden = !mustHold(); $('jump').hidden = state !== 'running' || $('hold').checked; });
 $('vol').oninput = () => { store.set('vol', $('vol').value); levels(); };
 $('mix').checked = store.get('mix') !== '0';
 const songUi = () => {
